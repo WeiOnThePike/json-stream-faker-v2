@@ -11,8 +11,6 @@ import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,64 +34,36 @@ public class KafkaDataSink implements DataSink {
     private final int intervalMs;
     private final List<JSONObject> batch;
     private final ScheduledExecutorService scheduler;
-    private final boolean autoCreateTopic;
-    private final short replicationFactor;
-    private final int numPartitions;
+    private final SchemaConfig schemaConfig;
     
     /**
-     * Creates a Kafka data sink with automatic topic creation enabled
-     */
-    public KafkaDataSink(File kafkaConfigFile, int batchSize, int intervalMs) throws IOException {
-        this(kafkaConfigFile, batchSize, intervalMs, true);
-    }
-    
-    /**
-     * Creates a Kafka data sink with configurable topic creation behavior
+     * Creates a Kafka data sink for a specific schema
      *
-     * @param kafkaConfigFile The Kafka configuration file
-     * @param batchSize The number of messages to batch before sending
-     * @param intervalMs The maximum interval between batch sends
-     * @param autoCreateTopic Whether to automatically create the topic if it doesn't exist
-     * @throws IOException If there is an error reading the config file or connecting to Kafka
+     * @param kafkaProps The Kafka properties
+     * @param schemaConfig The schema configuration
+     * @throws IOException If there is an error connecting to Kafka
      */
-    public KafkaDataSink(File kafkaConfigFile, int batchSize, int intervalMs, boolean autoCreateTopic) throws IOException {
-        Properties props = new Properties();
-        props.load(new FileInputStream(kafkaConfigFile));
-        
-        // Extract topic from properties or use default
-        this.topic = props.getProperty("topic", "json-faker-data");
-        this.autoCreateTopic = autoCreateTopic;
-        
-        // Get topic configuration if specified
-        this.replicationFactor = Short.parseShort(props.getProperty("topic.replication.factor", "1"));
-        this.numPartitions = Integer.parseInt(props.getProperty("topic.num.partitions", "1"));
-        
-        // Ensure required properties are set
-        if (!props.containsKey("bootstrap.servers")) {
-            props.put("bootstrap.servers", "localhost:9092");
-        }
+    public KafkaDataSink(Properties kafkaProps, SchemaConfig schemaConfig) throws IOException {
+        this.topic = schemaConfig.getKafkaTopic();
+        this.schemaConfig = schemaConfig;
         
         // Set default serializers if not specified
-        if (!props.containsKey("key.serializer")) {
-            props.put("key.serializer", "org.apache.kafka.common.serialization.StringSerializer");
+        if (!kafkaProps.containsKey("key.serializer")) {
+            kafkaProps.put("key.serializer", "org.apache.kafka.common.serialization.StringSerializer");
         }
-        if (!props.containsKey("value.serializer")) {
-            props.put("value.serializer", "org.apache.kafka.common.serialization.StringSerializer");
+        if (!kafkaProps.containsKey("value.serializer")) {
+            kafkaProps.put("value.serializer", "org.apache.kafka.common.serialization.StringSerializer");
         }
         
         // Check if topic exists and create it if needed
-        if (!topicExists(props, topic)) {
-            if (autoCreateTopic) {
-                createTopic(props, topic, numPartitions, replicationFactor);
-                logger.info("Created Kafka topic: {}", topic);
-            } else {
-                throw new IOException("Kafka topic '" + topic + "' does not exist and auto-creation is disabled");
-            }
+        if (!topicExists(kafkaProps, topic)) {
+            createTopic(kafkaProps, topic, 1, (short)1);
+            logger.info("Created Kafka topic: {}", topic);
         }
         
-        this.producer = new KafkaProducer<>(props);
-        this.batchSize = batchSize;
-        this.intervalMs = intervalMs;
+        this.producer = new KafkaProducer<>(kafkaProps);
+        this.batchSize = schemaConfig.getBatchSize();
+        this.intervalMs = schemaConfig.getIntervalMs();
         this.batch = new ArrayList<>();
         this.scheduler = Executors.newScheduledThreadPool(1);
         
@@ -103,7 +73,12 @@ public class KafkaDataSink implements DataSink {
     
     @Override
     public synchronized void send(JSONObject jsonObject) throws IOException {
+        if (schemaConfig.isPaused() || !schemaConfig.isActive()) {
+            return; // Skip if paused or not active
+        }
+        
         batch.add(jsonObject);
+        schemaConfig.incrementMessageCount();
         
         if (batch.size() >= batchSize) {
             flushBatch();
@@ -127,7 +102,7 @@ public class KafkaDataSink implements DataSink {
             logger.info("Sent batch of {} messages to Kafka topic {}", batch.size(), topic);
             batch.clear();
         } catch (InterruptedException | ExecutionException e) {
-            logger.error("Error sending batch to Kafka", e);
+            logger.error("Error sending batch to Kafka for topic {}: {}", topic, e.getMessage());
             Thread.currentThread().interrupt();
         }
     }

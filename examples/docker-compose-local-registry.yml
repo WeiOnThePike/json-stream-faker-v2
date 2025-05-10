@@ -38,9 +38,12 @@ services:
       - kafka
     volumes:
       - ./:/app/examples
-    command: -s /app/examples/person-schema.json -kc /app/examples/kafka-config-docker.properties -b 100 -i 1000
+    ports:
+      - "8085:8085"
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8085
       # Add JVM options to fix Snappy compression issues with Java 21
       JAVA_OPTS: "--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/jdk.internal.access=ALL-UNNAMED --add-opens=java.base/jdk.internal.misc=ALL-UNNAMED"
 
