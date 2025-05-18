@@ -6,9 +6,11 @@ echo "Building JSON Stream Faker Service..."
 # Check if we have gradle installed
 if command -v gradle &> /dev/null; then
     echo "Building with local Gradle installation"
+    gradle build
     gradle clean bootJar
 elif [ -f "./gradlew" ]; then
     echo "Building with Gradle wrapper"
+    ./gradlew build
     ./gradlew clean bootJar
 else
     echo "Gradle not found and no wrapper available."

@@ -1,9 +1,9 @@
 plugins {
     id 'java'
     id 'application'
-    id 'com.github.johnrengelman.shadow' version '7.1.2'
     id 'org.springframework.boot' version '3.2.0'
     id 'io.spring.dependency-management' version '1.1.4'
+    id 'com.github.johnrengelman.shadow' version '7.1.2'
 }
 
 group 'com.github.smartnose'
@@ -56,14 +56,51 @@ test {
     useJUnitPlatform()
 }
 
-jar {
-    manifest {
-        attributes 'Main-Class': 'com.github.smartnose.jsonstreamfaker.JsonStreamFakerApplication'
-    }
+// Since we're using both Spring Boot and Shadow, we need a specific
+// approach to make them work together without conflicts
+
+// Only use one jar creation method at a time - use bootJar by default
+bootJar {
+    enabled = true
+    archiveClassifier.set('')
 }
 
+// Regular jar is needed for shadowJar to work properly
+jar {
+    enabled = true
+    archiveClassifier.set('plain')
+}
+
+// Configure shadowJar to create the fat jar separately from bootJar
 shadowJar {
     archiveBaseName.set('json-stream-faker')
-    archiveClassifier.set('')
+    archiveClassifier.set('shadow')
     archiveVersion.set(project.version.toString())
+    
+    // Don't try to relocate Spring Boot classes
+    mergeServiceFiles()
+    exclude 'META-INF/spring/**'
+    exclude 'META-INF/spring.factories'
+    exclude 'META-INF/spring.handlers'
+    exclude 'META-INF/spring.schemas'
+    exclude 'META-INF/spring-autoconfigure-metadata.properties'
+    exclude 'META-INF/spring.tooling'
+}
+
+// Fix task dependencies to ensure proper ordering
+tasks.named('startShadowScripts').configure {
+    dependsOn tasks.shadowJar
+    dependsOn tasks.bootJar
+    mustRunAfter tasks.shadowJar
+    mustRunAfter tasks.bootJar
+}
+
+// Skip the distribution tasks for shadow jar
+tasks.named('shadowDistZip').configure { enabled = false }
+tasks.named('shadowDistTar').configure { enabled = false }
+
+// Make regular processing depend on both jar types
+tasks.named('assemble').configure {
+    dependsOn tasks.bootJar
+    dependsOn tasks.shadowJar
 }

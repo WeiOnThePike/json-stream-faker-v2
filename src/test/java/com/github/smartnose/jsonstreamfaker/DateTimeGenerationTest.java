@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 public class DateTimeGenerationTest {
 
     private JsonSchema.FieldDefinition createDatetimeField(String semanticTag, Map<String, Object> constraints) {
-        return new JsonSchema.FieldDefinition("string", semanticTag, constraints, null, null, null);
+        return new JsonSchema.FieldDefinition("string", semanticTag, constraints, null, null);
     }
     
     /**
