@@ -5,6 +5,8 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.util.Properties;
 import java.util.concurrent.Callable;
 
 @Command(name = "json-stream-faker", mixinStandardHelpOptions = true, 
@@ -53,7 +55,27 @@ public class JsonStreamFaker implements Callable<Integer> {
             // Create the data sink (Kafka or file)
             DataSink dataSink;
             if (kafkaConfigFile != null) {
-                dataSink = new KafkaDataSink(kafkaConfigFile, batchSize, intervalMs, autoCreateTopic);
+                // Load Kafka properties
+                Properties kafkaProps = new Properties();
+                kafkaProps.load(new FileInputStream(kafkaConfigFile));
+                
+                // Extract topic from properties or use default
+                String topic = kafkaProps.getProperty("topic", "json-faker-data");
+                
+                // Create a SchemaConfig for the CLI-based usage
+                SchemaConfig schemaConfig = new SchemaConfig(
+                        "{}",  // Empty schema content since we're using the parsed schema directly
+                        schemaFile.getName(), 
+                        topic, 
+                        batchSize, 
+                        intervalMs
+                );
+                
+                // Set the schema as active
+                schemaConfig.setActive(true);
+                
+                // Create the KafkaDataSink with the new constructor
+                dataSink = new KafkaDataSink(kafkaProps, schemaConfig);
             } else if (outputFile != null) {
                 dataSink = new FileDataSink(outputFile);
             } else {

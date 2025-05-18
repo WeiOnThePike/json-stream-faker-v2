@@ -1,0 +1,21 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: json-stream-faker
+
+# Logging configuration
+logging:
+  level:
+    root: INFO
+    com.github.smartnose.jsonstreamfaker: DEBUG
+
+# Application-specific properties
+json-stream-faker:
+  kafka:
+    default-bootstrap-servers: localhost:9092
+    auto-create-topics: true
+  defaults:
+    batch-size: 100
+    interval-ms: 1000

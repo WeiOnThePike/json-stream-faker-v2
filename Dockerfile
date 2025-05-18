@@ -9,8 +9,12 @@ COPY build/libs/json-stream-faker-*.jar /app/json-stream-faker.jar
 # Create a directory for schemas and config files
 RUN mkdir -p /app/schemas /app/config
 
-# Set the entrypoint to run the jar, allowing JVM options to be passed
-ENTRYPOINT ["sh", "-c", "java ${JAVA_OPTS:-} -jar /app/json-stream-faker.jar $0 $@"]
+# Set default environment variables
+ENV SPRING_PROFILES_ACTIVE=prod
+ENV SERVER_PORT=8085
 
-# By default, show help
-CMD ["--help"]
+# Expose the application port
+EXPOSE 8085
+
+# Set the entrypoint to run the Spring Boot application
+ENTRYPOINT ["java", "-jar", "/app/json-stream-faker.jar"]

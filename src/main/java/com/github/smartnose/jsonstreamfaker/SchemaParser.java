@@ -2,7 +2,6 @@ package com.github.smartnose.jsonstreamfaker;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
@@ -13,22 +12,42 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Parses a JSON schema file with semantic tags
+ * Parses a JSON schema file or content string with semantic tags
  */
 public class SchemaParser {
     private final File schemaFile;
+    private final String schemaContent;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Constructor for file-based schema
+     */
     public SchemaParser(File schemaFile) {
         this.schemaFile = schemaFile;
+        this.schemaContent = null;
         this.objectMapper = new ObjectMapper();
     }
 
     /**
-     * Parses the JSON schema file and returns a JsonSchema object
+     * Constructor for content-based schema
+     */
+    public SchemaParser(String schemaContent) {
+        this.schemaFile = null;
+        this.schemaContent = schemaContent;
+        this.objectMapper = new ObjectMapper();
+    }
+
+    /**
+     * Parses the JSON schema and returns a JsonSchema object
      */
     public JsonSchema parse() throws IOException {
-        JsonNode rootNode = objectMapper.readTree(schemaFile);
+        JsonNode rootNode;
+        
+        if (schemaFile != null) {
+            rootNode = objectMapper.readTree(schemaFile);
+        } else {
+            rootNode = objectMapper.readTree(schemaContent);
+        }
         
         // For simplicity, we assume the root is an object
         if (!rootNode.has("type") || !rootNode.get("type").asText().equals("object")) {
