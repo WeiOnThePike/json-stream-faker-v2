@@ -60,9 +60,9 @@ public class FakeDataGeneratorTest {
             assertTrue(obj.has("age"));
             
             // Verify field types
-            assertTrue(obj.get("id") instanceof String);
-            assertTrue(obj.get("name") instanceof String);
-            assertTrue(obj.get("age") instanceof Number);
+            assertInstanceOf(String.class, obj.get("id"));
+            assertInstanceOf(String.class, obj.get("name"));
+            assertInstanceOf(Number.class, obj.get("age"));
             
             // Verify age constraints
             int age = obj.getInt("age");

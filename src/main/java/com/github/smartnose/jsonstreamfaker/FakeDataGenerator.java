@@ -67,25 +67,17 @@ public class FakeDataGenerator {
         String type = fieldDef.getType();
         String semanticTag = fieldDef.getSemanticTag();
         Map<String, Object> constraints = fieldDef.getConstraints();
-        
-        switch (type) {
-            case "string":
-                return generateString(semanticTag, constraints);
-            case "integer":
-                return generateInteger(semanticTag, constraints);
-            case "number":
-                return generateNumber(semanticTag, constraints);
-            case "boolean":
-                return generateBoolean(semanticTag);
-            case "array":
-                return generateArray(fieldDef);
-            case "object":
-                return generateObject(fieldDef);
-            case "null":
-                return JSONObject.NULL;
-            default:
-                throw new IllegalArgumentException("Unsupported type: " + type);
-        }
+
+        return switch (type) {
+            case "string" -> generateString(semanticTag, constraints);
+            case "integer" -> generateInteger(semanticTag, constraints);
+            case "number" -> generateNumber(semanticTag, constraints);
+            case "boolean" -> generateBoolean(semanticTag);
+            case "array" -> generateArray(fieldDef);
+            case "object" -> generateObject(fieldDef);
+            case "null" -> JSONObject.NULL;
+            default -> throw new IllegalArgumentException("Unsupported type: " + type);
+        };
     }
     
     private String generateString(String semanticTag, Map<String, Object> constraints) {
@@ -109,57 +101,34 @@ public class FakeDataGenerator {
     // Modified to accept constraints for skewed_id and add datetime support
     private String generateSemanticString(String semanticTag, Map<String, Object> constraints) {
         // Map semantic tags to datafaker methods
-        switch (semanticTag) {
-            case "datetime":
-                return generateDatetime(constraints);
-            case "date":
-                return generateDate(constraints);
-            case "time":
-                return generateTime(constraints);
-            case "timestamp":
-                return generateTimestamp(constraints);
-            case "skewed_id":
-                return generateSkewedIdValue(constraints);
-            case "name":
-                return faker.name().fullName();
-            case "firstName":
-                return faker.name().firstName();
-            case "lastName":
-                return faker.name().lastName();
-            case "email":
-                return faker.internet().emailAddress();
-            case "phoneNumber":
-                return faker.phoneNumber().phoneNumber();
-            case "address":
-                return faker.address().fullAddress();
-            case "street":
-                return faker.address().streetAddress();
-            case "city":
-                return faker.address().city();
-            case "state":
-                return faker.address().state();
-            case "zipCode":
-                return faker.address().zipCode();
-            case "country":
-                return faker.address().country();
-            case "company":
-                return faker.company().name();
-            case "uuid":
-                return faker.internet().uuid();
-            case "ipv4":
-                return faker.internet().ipV4Address();
-            case "ipv6":
-                return faker.internet().ipV6Address();
-            case "url":
-                return faker.internet().url();
-            case "isbn":
-                return faker.code().isbn13();
-            case "creditCard":
-                return faker.finance().creditCard();
-            default:
+        return switch (semanticTag) {
+            case "datetime" -> generateDatetime(constraints);
+            case "date" -> generateDate(constraints);
+            case "time" -> generateTime(constraints);
+            case "timestamp" -> generateTimestamp(constraints);
+            case "skewed_id" -> generateSkewedIdValue(constraints);
+            case "name" -> faker.name().fullName();
+            case "firstName" -> faker.name().firstName();
+            case "lastName" -> faker.name().lastName();
+            case "email" -> faker.internet().emailAddress();
+            case "phoneNumber" -> faker.phoneNumber().phoneNumber();
+            case "address" -> faker.address().fullAddress();
+            case "street" -> faker.address().streetAddress();
+            case "city" -> faker.address().city();
+            case "state" -> faker.address().state();
+            case "zipCode" -> faker.address().zipCode();
+            case "country" -> faker.address().country();
+            case "company" -> faker.company().name();
+            case "uuid" -> faker.internet().uuid();
+            case "ipv4" -> faker.internet().ipV4Address();
+            case "ipv6" -> faker.internet().ipV6Address();
+            case "url" -> faker.internet().url();
+            case "isbn" -> faker.code().isbn13();
+            case "creditCard" -> faker.finance().creditCard();
+            default ->
                 // For unrecognized tags, fall back to lorem
-                return faker.lorem().sentence();
-        }
+                    faker.lorem().sentence();
+        };
     }
     
     /**
@@ -266,9 +235,7 @@ public class FakeDataGenerator {
     }
 
     private Number generateInteger(String semanticTag, Map<String, Object> constraints) {
-        if (semanticTag != null) {
-            return generateSemanticInteger(semanticTag);
-        }
+
         
         double min = (Double) constraints.getOrDefault("minimum", Integer.MIN_VALUE);
         double max = (Double) constraints.getOrDefault("maximum", Integer.MAX_VALUE);
@@ -281,14 +248,18 @@ public class FakeDataGenerator {
         if (maxInt <= minInt) {
             maxInt = minInt + 100;
         }
-        
-        return faker.number().numberBetween(minInt, maxInt);
+
+        if (semanticTag != null) {
+            return generateSemanticInteger(semanticTag, minInt, maxInt);
+        }
+        // Add 1 to make the maximum inclusive - faker.number().numberBetween is exclusive of the maximum
+        return faker.number().numberBetween(minInt, maxInt + 1);
     }
     
-    private Number generateSemanticInteger(String semanticTag) {
+    private Number generateSemanticInteger(String semanticTag, int min, int max) {
         switch (semanticTag) {
             case "age":
-                return faker.number().numberBetween(1, 100);
+                return faker.number().numberBetween(Math.max(1, min), Math.min(max, 100));
             case "year":
                 return faker.number().numberBetween(1900, 2023);
             case "month":
