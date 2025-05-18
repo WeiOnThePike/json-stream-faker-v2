@@ -11,10 +11,13 @@ This guide provides comprehensive instructions for using the JSON Stream Faker s
    - [Running with Local Registry](#running-with-local-registry)
 3. [Monitoring](#monitoring)
    - [Health Checks](#health-checks)
-4. [Configuration](#configuration)
+4. [Data Streams](#data-streams)
+   - [Creating Streams](#creating-streams)
+   - [Managing Streams](#managing-streams)
+5. [Configuration](#configuration)
    - [Schema Configuration](#schema-configuration)
    - [Kafka Configuration](#kafka-configuration)
-5. [Example Usage](#example-usage)
+6. [Example Usage](#example-usage)
 
 ## Overview
 
@@ -103,6 +106,68 @@ Options:
   --help, -h        Show this help message
 ```
 
+## Data Streams
+
+The JSON Stream Faker service allows you to create and manage data streams based on JSON schemas.
+
+### Creating Streams
+
+To simplify the process of setting up and starting data streams, use the `create-stream.sh` script:
+
+```bash
+./create-stream.sh --schema examples/person-schema.json --name person-stream
+```
+
+This script handles both uploading the schema and starting the data generation in one step.
+
+**Basic Options:**
+- `--schema FILE`: Path to the JSON schema file (required)
+- `--name NAME`: Name for the stream (required)
+
+**Advanced Options:**
+- `--batch-size SIZE`: Number of records to generate per batch (default: 100)
+- `--interval MS`: Milliseconds between batches (default: 1000)
+- `--output TYPE`: Output destination - kafka, file, or console (default: kafka)
+- `--output-param PARAM`: For Kafka: topic name, For file: file path
+- `--host HOST`: Service host (default: localhost)
+- `--port PORT`: Service port (default: 8085)
+
+**Examples:**
+
+Basic usage with Kafka output:
+```bash
+./create-stream.sh --schema examples/person-schema.json --name person-stream
+```
+
+Custom batch size and interval:
+```bash
+./create-stream.sh --schema examples/iot-sensor-schema.json --name sensors --batch-size 50 --interval 2000
+```
+
+Output to a file:
+```bash
+./create-stream.sh --schema examples/logs-schema.json --name logs --output file --output-param ./data/logs.json
+```
+
+The script uses `jq` (if available) to dynamically modify your schema file with the specified parameters before uploading it.
+
+### Managing Streams
+
+To stop a running stream:
+```bash
+curl -X POST http://localhost:8085/generation/stop?name=YOUR_STREAM_NAME
+```
+
+To list all registered schemas:
+```bash
+curl -X GET http://localhost:8085/schemas
+```
+
+To delete a schema:
+```bash
+curl -X DELETE http://localhost:8085/schemas/YOUR_SCHEMA_NAME
+```
+
 ## Configuration
 
 ### Schema Configuration
@@ -139,24 +204,19 @@ The primary configuration parameter is the Kafka bootstrap servers, which can be
    ./check-health.sh --watch
    ```
 
-3. **Add a schema**:
+3. **Create and start a data stream**:
    ```bash
-   curl -X POST -H "Content-Type: application/json" -d @examples/person-schema.json http://localhost:8085/schemas
+   ./create-stream.sh --schema examples/person-schema.json --name person-stream
    ```
 
-4. **Start generating data**:
+4. **Check the Kafka UI** at http://localhost:8080 to see the generated messages
+
+5. **Stop the stream when finished**:
    ```bash
-   curl -X POST http://localhost:8085/generation/start?name=person
+   curl -X POST http://localhost:8085/generation/stop?name=person-stream
    ```
 
-5. **Check the Kafka UI** at http://localhost:8080 to see the generated messages
-
-6. **Stop generation**:
-   ```bash
-   curl -X POST http://localhost:8085/generation/stop?name=person
-   ```
-
-7. **Stop the services**:
+6. **Stop the services**:
    ```bash
    docker-compose -f ./examples/docker-compose-local-registry.yml down
    ```
