@@ -73,6 +73,25 @@ public class SchemaManager {
      */
     public String addSchema(String schemaContent, String schemaName, String kafkaTopic, 
                            Integer batchSize, Integer intervalMs) throws Exception {
+        return addSchema(schemaContent, schemaName, kafkaTopic, batchSize, intervalMs, false, null);
+    }
+    
+    /**
+     * Adds a new schema configuration with timestamp options
+     *
+     * @param schemaContent JSON schema content
+     * @param schemaName Name of the schema
+     * @param kafkaTopic Kafka topic to send data to
+     * @param batchSize Batch size for Kafka messages (or null to use default)
+     * @param intervalMs Interval between batches in milliseconds (or null to use default)
+     * @param addGenerationTimestamp Whether to add a generation timestamp to each message
+     * @param timestampFieldName Name of the timestamp field (defaults to "_generatedAt")
+     * @return The ID of the newly added schema
+     * @throws Exception If there was an error parsing the schema
+     */
+    public String addSchema(String schemaContent, String schemaName, String kafkaTopic, 
+                           Integer batchSize, Integer intervalMs, 
+                           boolean addGenerationTimestamp, String timestampFieldName) throws Exception {
         
         // Use defaults if not specified
         int actualBatchSize = (batchSize != null) ? batchSize : config.getDefaults().getBatchSize();
@@ -81,6 +100,13 @@ public class SchemaManager {
         // Create schema config
         SchemaConfig schemaConfig = new SchemaConfig(schemaContent, schemaName, kafkaTopic, 
                 actualBatchSize, actualIntervalMs);
+        
+        // Set timestamp options
+        schemaConfig.setAddGenerationTimestamp(addGenerationTimestamp);
+        if (timestampFieldName != null) {
+            schemaConfig.setTimestampFieldName(timestampFieldName);
+        }
+        
         String schemaId = schemaConfig.getId();
         
         // Parse schema content
@@ -105,6 +131,10 @@ public class SchemaManager {
         }
         
         logger.info("Added schema {} with ID {}, sending to Kafka topic {}", schemaName, schemaId, kafkaTopic);
+        if (addGenerationTimestamp) {
+            logger.info("Generation timestamps will be added to each message with field: {}", 
+                    timestampFieldName != null ? timestampFieldName : "_generatedAt");
+        }
         
         return schemaId;
     }
@@ -143,23 +173,21 @@ public class SchemaManager {
                 config.setActive(true);
                 logger.info("Started generator for schema {}", schemaId);
                 
-                while (config.isActive() && !Thread.currentThread().isInterrupted()) {
-                    if (!config.isPaused()) {
-                        try {
-                            JSONObject jsonObject = generator.generateObject();
-                            sink.send(jsonObject);
-                        } catch (Exception e) {
-                            logger.error("Error generating data for schema {}: {}", schemaId, e.getMessage());
-                        }
-                    }
-                    
-                    // Small pause to avoid overwhelming the CPU
-                    Thread.sleep(10);
+                // Use the new GenerationController with timestamp support
+                GenerationController controller;
+                if (config.isAddGenerationTimestamp()) {
+                    controller = new GenerationController(
+                            generator, sink, null, null, 
+                            true, config.getTimestampFieldName());
+                } else {
+                    controller = new GenerationController(generator, sink, null, null);
                 }
-            } catch (InterruptedException e) {
-                logger.info("Generator thread for schema {} was interrupted", schemaId);
-                Thread.currentThread().interrupt();
+                
+                controller.start();
+            } catch (Exception e) {
+                logger.error("Error in generator thread for schema {}: {}", schemaId, e.getMessage());
             } finally {
+                config.setActive(false);
                 try {
                     sink.flush();
                 } catch (IOException e) {

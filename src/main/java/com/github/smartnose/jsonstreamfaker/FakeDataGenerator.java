@@ -9,11 +9,17 @@ import org.apache.commons.math3.distribution.ParetoDistribution;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Generates fake data according to a JSON schema with semantic tags
@@ -22,6 +28,9 @@ public class FakeDataGenerator {
     private final JsonSchema schema;
     private final Faker faker;
     private final Random random;
+
+    // Default date time format
+    private static final String DEFAULT_DATETIME_FORMAT = "yyyy-MM-dd'T'HH:mm:ss'Z'";
 
     public FakeDataGenerator(JsonSchema schema) {
         this.schema = schema;
@@ -97,10 +106,18 @@ public class FakeDataGenerator {
         return faker.lorem().characters(minLength, maxLength);
     }
     
-    // Modified to accept constraints for skewed_id
+    // Modified to accept constraints for skewed_id and add datetime support
     private String generateSemanticString(String semanticTag, Map<String, Object> constraints) {
         // Map semantic tags to datafaker methods
         switch (semanticTag) {
+            case "datetime":
+                return generateDatetime(constraints);
+            case "date":
+                return generateDate(constraints);
+            case "time":
+                return generateTime(constraints);
+            case "timestamp":
+                return generateTimestamp(constraints);
             case "skewed_id":
                 return generateSkewedIdValue(constraints);
             case "name":
@@ -145,6 +162,109 @@ public class FakeDataGenerator {
         }
     }
     
+    /**
+     * Generates a formatted datetime string
+     * @param constraints Map with options like format, min, max
+     * @return Formatted datetime string
+     */
+    private String generateDatetime(Map<String, Object> constraints) {
+        // Get format or use default
+        String format = (String) constraints.getOrDefault("format", DEFAULT_DATETIME_FORMAT);
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format);
+        
+        // Get min and max dates (default: between 2 years ago and now)
+        long minTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2 * 365);
+        long maxTime = System.currentTimeMillis();
+        
+        if (constraints.containsKey("min")) {
+            try {
+                String minStr = (String) constraints.get("min");
+                ZonedDateTime zdt = ZonedDateTime.parse(minStr);
+                minTime = zdt.toInstant().toEpochMilli();
+            } catch (Exception e) {
+                // Invalid format, use default
+            }
+        }
+        
+        if (constraints.containsKey("max")) {
+            try {
+                String maxStr = (String) constraints.get("max");
+                ZonedDateTime zdt = ZonedDateTime.parse(maxStr);
+                maxTime = zdt.toInstant().toEpochMilli();
+            } catch (Exception e) {
+                // Invalid format, use default
+            }
+        }
+        
+        // Generate random timestamp between min and max
+        long randomTimestamp = faker.number().numberBetween(minTime, maxTime);
+        
+        // Convert to LocalDateTime and format
+        LocalDateTime datetime = Instant.ofEpochMilli(randomTimestamp)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDateTime();
+        
+        return datetime.format(formatter);
+    }
+    
+    /**
+     * Generates a formatted date string (date only, no time)
+     * @param constraints Map with options
+     * @return Formatted date string
+     */
+    private String generateDate(Map<String, Object> constraints) {
+        String format = (String) constraints.getOrDefault("format", "yyyy-MM-dd");
+        constraints.put("format", format);
+        return generateDatetime(constraints);
+    }
+    
+    /**
+     * Generates a formatted time string (time only, no date)
+     * @param constraints Map with options
+     * @return Formatted time string
+     */
+    private String generateTime(Map<String, Object> constraints) {
+        String format = (String) constraints.getOrDefault("format", "HH:mm:ss");
+        constraints.put("format", format);
+        return generateDatetime(constraints);
+    }
+    
+    /**
+     * Generates a Unix timestamp (seconds since epoch)
+     * @param constraints Map with options
+     * @return String representation of timestamp
+     */
+    private String generateTimestamp(Map<String, Object> constraints) {
+        long minTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2 * 365);
+        long maxTime = System.currentTimeMillis();
+        
+        if (constraints.containsKey("min")) {
+            try {
+                minTime = Long.parseLong(constraints.get("min").toString());
+            } catch (Exception e) {
+                // Invalid format, use default
+            }
+        }
+        
+        if (constraints.containsKey("max")) {
+            try {
+                maxTime = Long.parseLong(constraints.get("max").toString());
+            } catch (Exception e) {
+                // Invalid format, use default
+            }
+        }
+        
+        // Get timestamp in seconds or milliseconds
+        boolean useMillis = Boolean.parseBoolean(constraints.getOrDefault("milliseconds", "false").toString());
+        long randomTimestamp = faker.number().numberBetween(minTime, maxTime);
+        
+        if (!useMillis) {
+            randomTimestamp = randomTimestamp / 1000; // Convert to seconds
+        }
+        
+        return Long.toString(randomTimestamp);
+    }
+
     private Number generateInteger(String semanticTag, Map<String, Object> constraints) {
         if (semanticTag != null) {
             return generateSemanticInteger(semanticTag);
