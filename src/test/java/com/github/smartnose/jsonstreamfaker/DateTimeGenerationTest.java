@@ -272,4 +272,180 @@ public class DateTimeGenerationTest {
             return false;
         }
     }
+    
+    /**
+     * Test datetime generation with semantic tags and constraints like those in person-schema.json
+     */
+    @Test
+    public void testDateTimeGenerationWithSemanticTagAndConstraints() {
+        // Create a schema with datetime field using semanticTag (as in person-schema.json)
+        Map<String, JsonSchema.FieldDefinition> fields = new HashMap<>();
+        
+        Map<String, Object> datetimeConstraints = new HashMap<>();
+        datetimeConstraints.put("format", "yyyy-MM-dd'T'HH:mm:ss'Z'");
+        datetimeConstraints.put("min", "2023-01-01T00:00:00Z");
+        datetimeConstraints.put("max", "2025-05-18T23:59:59Z");
+        
+        // Create field with "datetime" semantic tag, just like in person-schema.json
+        JsonSchema.FieldDefinition registrationDateField = 
+            new JsonSchema.FieldDefinition("string", "datetime", datetimeConstraints, null, null);
+        fields.put("registrationDate", registrationDateField);
+        
+        JsonSchema schema = new JsonSchema("object", fields);
+        FakeDataGenerator generator = new FakeDataGenerator(schema);
+        
+        // Generate and verify the datetime
+        JSONObject result = generator.generateObject();
+        assertTrue(result.has("registrationDate"), "Result should have registrationDate field");
+        
+        String datetime = result.getString("registrationDate");
+        System.out.println("Generated datetime: " + datetime);
+        
+        // Format check
+        assertTrue(
+            Pattern.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z", datetime),
+            "Generated datetime should match yyyy-MM-dd'T'HH:mm:ss'Z' format: " + datetime
+        );
+        
+        // Parse and verify bounds
+        try {
+            // Fix: Don't quote the Z timezone designator - it's not a literal character
+            ZonedDateTime parsedDate = ZonedDateTime.parse(datetime, 
+                DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssX"));
+            
+            ZonedDateTime minDate = ZonedDateTime.parse("2023-01-01T00:00:00Z", 
+                DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssX"));
+            ZonedDateTime maxDate = ZonedDateTime.parse("2025-05-18T23:59:59Z", 
+                DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssX"));
+            
+            assertTrue(parsedDate.compareTo(minDate) >= 0, "Generated date should be >= min constraint");
+            assertTrue(parsedDate.compareTo(maxDate) <= 0, "Generated date should be <= max constraint");
+        } catch (DateTimeParseException e) {
+            fail("Generated datetime is not valid: " + datetime + ", Error: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * Test schema processing from JSON string to object generation
+     */
+    @Test
+    public void testSchemaProcessingFromJson() throws IOException {
+        // Sample schema similar to person-schema.json with datetime field
+        String schemaJson = "{\n" +
+            "  \"type\": \"object\",\n" +
+            "  \"properties\": {\n" +
+            "    \"id\": {\n" +
+            "      \"type\": \"string\",\n" +
+            "      \"faker\": \"uuid\"\n" +
+            "    },\n" +
+            "    \"name\": {\n" +
+            "      \"type\": \"string\",\n" +
+            "      \"faker\": \"name\"\n" +
+            "    },\n" +
+            "    \"registrationDate\": {\n" +
+            "      \"type\": \"string\",\n" +
+            "      \"semanticTag\": \"datetime\",\n" +
+            "      \"constraints\": {\n" +
+            "        \"format\": \"yyyy-MM-dd'T'HH:mm:ss'Z'\",\n" +
+            "        \"min\": \"2023-01-01T00:00:00Z\",\n" +
+            "        \"max\": \"2025-05-18T23:59:59Z\"\n" +
+            "      }\n" +
+            "    }\n" +
+            "  }\n" +
+            "}";
+        
+        // Use the actual schema parsing logic that the application uses
+        JsonSchema schema = new SchemaParser(schemaJson).parse();
+        FakeDataGenerator generator = new FakeDataGenerator(schema);
+        
+        // Generate multiple objects to ensure consistency
+        for (int i = 0; i < 5; i++) {
+            JSONObject result = generator.generateObject();
+            assertTrue(result.has("registrationDate"), "Result should have registrationDate field");
+            
+            String datetime = result.getString("registrationDate");
+            
+            // Verify format and validity
+            assertTrue(
+                Pattern.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z", datetime),
+                "Generated datetime should match yyyy-MM-dd'T'HH:mm:ss'Z' format: " + datetime
+            );
+            
+            try {
+                // Fix: Use the correct pattern for parsing ISO-8601 datetimes with Z timezone
+                ZonedDateTime.parse(datetime, DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssX"));
+            } catch (DateTimeParseException e) {
+                fail("Generated datetime is not valid: " + datetime + ", Error: " + e.getMessage());
+            }
+        }
+    }
+    
+    /**
+     * Test schema processing from JSON string to object generation
+     * This tests the full pipeline from schema parsing to data generation,
+     * specifically for semanticTag-based datetime fields
+     */
+    @Test
+    public void testSchemaProcessingFromJsonWithSemanticTag() throws IOException {
+        // Sample schema similar to person-schema.json with datetime field using semanticTag
+        String schemaJson = "{\n" +
+            "  \"type\": \"object\",\n" +
+            "  \"properties\": {\n" +
+            "    \"id\": {\n" +
+            "      \"type\": \"string\",\n" +
+            "      \"faker\": \"uuid\"\n" +
+            "    },\n" +
+            "    \"name\": {\n" +
+            "      \"type\": \"string\",\n" +
+            "      \"faker\": \"name\"\n" +
+            "    },\n" +
+            "    \"registrationDate\": {\n" +
+            "      \"type\": \"string\",\n" +
+            "      \"semanticTag\": \"datetime\",\n" +
+            "      \"constraints\": {\n" +
+            "        \"format\": \"yyyy-MM-dd'T'HH:mm:ss'Z'\",\n" +
+            "        \"min\": \"2023-01-01T00:00:00Z\",\n" +
+            "        \"max\": \"2025-05-18T23:59:59Z\"\n" +
+            "      }\n" +
+            "    }\n" +
+            "  }\n" +
+            "}";
+        
+        // Parse schema from JSON string
+        SchemaParser parser = new SchemaParser(schemaJson);
+        JsonSchema schema = parser.parse();
+        
+        // Create generator with the parsed schema
+        FakeDataGenerator generator = new FakeDataGenerator(schema);
+        
+        // Generate multiple objects to ensure consistency
+        for (int i = 0; i < 5; i++) {
+            JSONObject result = generator.generateObject();
+            assertTrue(result.has("registrationDate"), "Result should have registrationDate field");
+            
+            String datetime = result.getString("registrationDate");
+            System.out.println("Generated datetime: " + datetime);
+            
+            // Verify format and validity
+            assertTrue(
+                Pattern.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z", datetime),
+                "Generated datetime should match yyyy-MM-dd'T'HH:mm:ss'Z' format: " + datetime
+            );
+            
+            try {
+                ZonedDateTime parsedDate = ZonedDateTime.parse(datetime, 
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssX"));
+                
+                ZonedDateTime minDate = ZonedDateTime.parse("2023-01-01T00:00:00Z", 
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssX"));
+                ZonedDateTime maxDate = ZonedDateTime.parse("2025-05-18T23:59:59Z", 
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssX"));
+                
+                assertTrue(parsedDate.compareTo(minDate) >= 0, "Generated date should be >= min constraint");
+                assertTrue(parsedDate.compareTo(maxDate) <= 0, "Generated date should be <= max constraint");
+            } catch (DateTimeParseException e) {
+                fail("Generated datetime is not valid: " + datetime);
+            }
+        }
+    }
 }
