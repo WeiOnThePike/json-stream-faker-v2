@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -17,6 +18,8 @@ public class GenerationController {
     private final DataSink dataSink;
     private final Long maxMessages;
     private final Long maxTimeInSeconds;
+    private final boolean addGenerationTimestamp;
+    private final String timestampFieldName;
     
     /**
      * Creates a new GenerationController
@@ -27,10 +30,27 @@ public class GenerationController {
      * @param maxTimeInSeconds Maximum time to generate for in seconds, or null for unlimited
      */
     public GenerationController(FakeDataGenerator generator, DataSink dataSink, Long maxMessages, Long maxTimeInSeconds) {
+        this(generator, dataSink, maxMessages, maxTimeInSeconds, false, null);
+    }
+    
+    /**
+     * Creates a new GenerationController with optional timestamp generation
+     * 
+     * @param generator The fake data generator
+     * @param dataSink The data sink to send generated data to
+     * @param maxMessages Maximum number of messages to generate, or null for unlimited
+     * @param maxTimeInSeconds Maximum time to generate for in seconds, or null for unlimited
+     * @param addGenerationTimestamp Whether to add a generation timestamp to each object
+     * @param timestampFieldName The field name to use for the timestamp (defaults to "_generatedAt")
+     */
+    public GenerationController(FakeDataGenerator generator, DataSink dataSink, Long maxMessages, 
+                               Long maxTimeInSeconds, boolean addGenerationTimestamp, String timestampFieldName) {
         this.generator = generator;
         this.dataSink = dataSink;
         this.maxMessages = maxMessages;
         this.maxTimeInSeconds = maxTimeInSeconds;
+        this.addGenerationTimestamp = addGenerationTimestamp;
+        this.timestampFieldName = timestampFieldName != null ? timestampFieldName : "_generatedAt";
     }
     
     /**
@@ -75,6 +95,12 @@ public class GenerationController {
                 
                 // Generate and send a message
                 JSONObject jsonObject = generator.generateObject();
+                
+                // Add generation timestamp if requested
+                if (addGenerationTimestamp) {
+                    jsonObject.put(timestampFieldName, Instant.now().toString());
+                }
+                
                 dataSink.send(jsonObject);
                 
                 long count = messageCount.incrementAndGet();

@@ -9,11 +9,17 @@ import org.apache.commons.math3.distribution.ParetoDistribution;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Generates fake data according to a JSON schema with semantic tags
@@ -22,6 +28,9 @@ public class FakeDataGenerator {
     private final JsonSchema schema;
     private final Faker faker;
     private final Random random;
+
+    // Default date time format
+    private static final String DEFAULT_DATETIME_FORMAT = "yyyy-MM-dd'T'HH:mm:ss'Z'";
 
     public FakeDataGenerator(JsonSchema schema) {
         this.schema = schema;
@@ -58,25 +67,17 @@ public class FakeDataGenerator {
         String type = fieldDef.getType();
         String semanticTag = fieldDef.getSemanticTag();
         Map<String, Object> constraints = fieldDef.getConstraints();
-        
-        switch (type) {
-            case "string":
-                return generateString(semanticTag, constraints);
-            case "integer":
-                return generateInteger(semanticTag, constraints);
-            case "number":
-                return generateNumber(semanticTag, constraints);
-            case "boolean":
-                return generateBoolean(semanticTag);
-            case "array":
-                return generateArray(fieldDef);
-            case "object":
-                return generateObject(fieldDef);
-            case "null":
-                return JSONObject.NULL;
-            default:
-                throw new IllegalArgumentException("Unsupported type: " + type);
-        }
+
+        return switch (type) {
+            case "string" -> generateString(semanticTag, constraints);
+            case "integer" -> generateInteger(semanticTag, constraints);
+            case "number" -> generateNumber(semanticTag, constraints);
+            case "boolean" -> generateBoolean(semanticTag);
+            case "array" -> generateArray(fieldDef);
+            case "object" -> generateObject(fieldDef);
+            case "null" -> JSONObject.NULL;
+            default -> throw new IllegalArgumentException("Unsupported type: " + type);
+        };
     }
     
     private String generateString(String semanticTag, Map<String, Object> constraints) {
@@ -97,58 +98,144 @@ public class FakeDataGenerator {
         return faker.lorem().characters(minLength, maxLength);
     }
     
-    // Modified to accept constraints for skewed_id
+    // Modified to accept constraints for skewed_id and add datetime support
     private String generateSemanticString(String semanticTag, Map<String, Object> constraints) {
         // Map semantic tags to datafaker methods
-        switch (semanticTag) {
-            case "skewed_id":
-                return generateSkewedIdValue(constraints);
-            case "name":
-                return faker.name().fullName();
-            case "firstName":
-                return faker.name().firstName();
-            case "lastName":
-                return faker.name().lastName();
-            case "email":
-                return faker.internet().emailAddress();
-            case "phoneNumber":
-                return faker.phoneNumber().phoneNumber();
-            case "address":
-                return faker.address().fullAddress();
-            case "street":
-                return faker.address().streetAddress();
-            case "city":
-                return faker.address().city();
-            case "state":
-                return faker.address().state();
-            case "zipCode":
-                return faker.address().zipCode();
-            case "country":
-                return faker.address().country();
-            case "company":
-                return faker.company().name();
-            case "uuid":
-                return faker.internet().uuid();
-            case "ipv4":
-                return faker.internet().ipV4Address();
-            case "ipv6":
-                return faker.internet().ipV6Address();
-            case "url":
-                return faker.internet().url();
-            case "isbn":
-                return faker.code().isbn13();
-            case "creditCard":
-                return faker.finance().creditCard();
-            default:
+        return switch (semanticTag) {
+            case "datetime" -> generateDatetime(constraints);
+            case "date" -> generateDate(constraints);
+            case "time" -> generateTime(constraints);
+            case "timestamp" -> generateTimestamp(constraints);
+            case "skewed_id" -> generateSkewedIdValue(constraints);
+            case "name" -> faker.name().fullName();
+            case "firstName" -> faker.name().firstName();
+            case "lastName" -> faker.name().lastName();
+            case "email" -> faker.internet().emailAddress();
+            case "phoneNumber" -> faker.phoneNumber().phoneNumber();
+            case "address" -> faker.address().fullAddress();
+            case "street" -> faker.address().streetAddress();
+            case "city" -> faker.address().city();
+            case "state" -> faker.address().state();
+            case "zipCode" -> faker.address().zipCode();
+            case "country" -> faker.address().country();
+            case "company" -> faker.company().name();
+            case "uuid" -> faker.internet().uuid();
+            case "ipv4" -> faker.internet().ipV4Address();
+            case "ipv6" -> faker.internet().ipV6Address();
+            case "url" -> faker.internet().url();
+            case "isbn" -> faker.code().isbn13();
+            case "creditCard" -> faker.finance().creditCard();
+            default ->
                 // For unrecognized tags, fall back to lorem
-                return faker.lorem().sentence();
-        }
+                    faker.lorem().sentence();
+        };
     }
     
-    private Number generateInteger(String semanticTag, Map<String, Object> constraints) {
-        if (semanticTag != null) {
-            return generateSemanticInteger(semanticTag);
+    /**
+     * Generates a formatted datetime string
+     * @param constraints Map with options like format, min, max
+     * @return Formatted datetime string
+     */
+    private String generateDatetime(Map<String, Object> constraints) {
+        // Get format or use default
+        String format = (String) constraints.getOrDefault("format", DEFAULT_DATETIME_FORMAT);
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern(format);
+        
+        // Get min and max dates (default: between 2 years ago and now)
+        long minTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2 * 365);
+        long maxTime = System.currentTimeMillis();
+        
+        if (constraints.containsKey("min")) {
+            try {
+                String minStr = (String) constraints.get("min");
+                ZonedDateTime zdt = ZonedDateTime.parse(minStr);
+                minTime = zdt.toInstant().toEpochMilli();
+            } catch (Exception e) {
+                // Invalid format, use default
+            }
         }
+        
+        if (constraints.containsKey("max")) {
+            try {
+                String maxStr = (String) constraints.get("max");
+                ZonedDateTime zdt = ZonedDateTime.parse(maxStr);
+                maxTime = zdt.toInstant().toEpochMilli();
+            } catch (Exception e) {
+                // Invalid format, use default
+            }
+        }
+        
+        // Generate random timestamp between min and max
+        long randomTimestamp = faker.number().numberBetween(minTime, maxTime);
+        
+        // Convert to LocalDateTime and format
+        LocalDateTime datetime = Instant.ofEpochMilli(randomTimestamp)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDateTime();
+        
+        return datetime.format(formatter);
+    }
+    
+    /**
+     * Generates a formatted date string (date only, no time)
+     * @param constraints Map with options
+     * @return Formatted date string
+     */
+    private String generateDate(Map<String, Object> constraints) {
+        String format = (String) constraints.getOrDefault("format", "yyyy-MM-dd");
+        constraints.put("format", format);
+        return generateDatetime(constraints);
+    }
+    
+    /**
+     * Generates a formatted time string (time only, no date)
+     * @param constraints Map with options
+     * @return Formatted time string
+     */
+    private String generateTime(Map<String, Object> constraints) {
+        String format = (String) constraints.getOrDefault("format", "HH:mm:ss");
+        constraints.put("format", format);
+        return generateDatetime(constraints);
+    }
+    
+    /**
+     * Generates a Unix timestamp (seconds since epoch)
+     * @param constraints Map with options
+     * @return String representation of timestamp
+     */
+    private String generateTimestamp(Map<String, Object> constraints) {
+        long minTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2 * 365);
+        long maxTime = System.currentTimeMillis();
+        
+        if (constraints.containsKey("min")) {
+            try {
+                minTime = Long.parseLong(constraints.get("min").toString());
+            } catch (Exception e) {
+                // Invalid format, use default
+            }
+        }
+        
+        if (constraints.containsKey("max")) {
+            try {
+                maxTime = Long.parseLong(constraints.get("max").toString());
+            } catch (Exception e) {
+                // Invalid format, use default
+            }
+        }
+        
+        // Get timestamp in seconds or milliseconds
+        boolean useMillis = Boolean.parseBoolean(constraints.getOrDefault("milliseconds", "false").toString());
+        long randomTimestamp = faker.number().numberBetween(minTime, maxTime);
+        
+        if (!useMillis) {
+            randomTimestamp = randomTimestamp / 1000; // Convert to seconds
+        }
+        
+        return Long.toString(randomTimestamp);
+    }
+
+    private Number generateInteger(String semanticTag, Map<String, Object> constraints) {
+
         
         double min = (Double) constraints.getOrDefault("minimum", Integer.MIN_VALUE);
         double max = (Double) constraints.getOrDefault("maximum", Integer.MAX_VALUE);
@@ -161,14 +248,18 @@ public class FakeDataGenerator {
         if (maxInt <= minInt) {
             maxInt = minInt + 100;
         }
-        
-        return faker.number().numberBetween(minInt, maxInt);
+
+        if (semanticTag != null) {
+            return generateSemanticInteger(semanticTag, minInt, maxInt);
+        }
+        // Add 1 to make the maximum inclusive - faker.number().numberBetween is exclusive of the maximum
+        return faker.number().numberBetween(minInt, maxInt + 1);
     }
     
-    private Number generateSemanticInteger(String semanticTag) {
+    private Number generateSemanticInteger(String semanticTag, int min, int max) {
         switch (semanticTag) {
             case "age":
-                return faker.number().numberBetween(1, 100);
+                return faker.number().numberBetween(Math.max(1, min), Math.min(max, 100));
             case "year":
                 return faker.number().numberBetween(1900, 2023);
             case "month":

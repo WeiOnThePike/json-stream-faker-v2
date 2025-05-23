@@ -78,8 +78,21 @@
     },
     "registrationDate": {
       "type": "string",
-      "format": "date-time",
+      "semanticTag": "datetime",
+      "constraints": {
+        "format": "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "min": "2023-01-01T00:00:00Z",
+        "max": "2025-05-18T23:59:59Z"
+      },
       "description": "When the person registered"
+    },
+    "lastLogin": {
+      "type": "string",
+      "semanticTag": "datetime",
+      "constraints": {
+        "format": "yyyy-MM-dd HH:mm:ss"
+      },
+      "description": "When the person last logged in"
     },
     "tags": {
       "type": "array",

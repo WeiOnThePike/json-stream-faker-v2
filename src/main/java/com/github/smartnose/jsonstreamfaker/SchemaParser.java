@@ -77,7 +77,14 @@ public class SchemaParser {
      */
     private JsonSchema.FieldDefinition parseFieldDefinition(JsonNode fieldNode) {
         String type = fieldNode.has("type") ? fieldNode.get("type").asText() : "string";
-        String semanticTag = fieldNode.has("faker") ? fieldNode.get("faker").asText() : null;
+        
+        // Support both "faker" and "semanticTag" attributes
+        String semanticTag = null;
+        if (fieldNode.has("faker")) {
+            semanticTag = fieldNode.get("faker").asText();
+        } else if (fieldNode.has("semanticTag")) {
+            semanticTag = fieldNode.get("semanticTag").asText();
+        }
         
         Map<String, Object> constraints = new HashMap<>();
         
@@ -106,6 +113,27 @@ public class SchemaParser {
                 enumValues.add(enumNode.asText());
             }
             constraints.put("enum", enumValues);
+        }
+        
+        // Parse constraints object if it exists
+        if (fieldNode.has("constraints")) {
+            JsonNode constraintsNode = fieldNode.get("constraints");
+            Iterator<String> fieldNames = constraintsNode.fieldNames();
+            
+            while (fieldNames.hasNext()) {
+                String fieldName = fieldNames.next();
+                JsonNode valueNode = constraintsNode.get(fieldName);
+                
+                if (valueNode.isTextual()) {
+                    constraints.put(fieldName, valueNode.asText());
+                } else if (valueNode.isInt()) {
+                    constraints.put(fieldName, valueNode.asInt());
+                } else if (valueNode.isDouble()) {
+                    constraints.put(fieldName, valueNode.asDouble());
+                } else if (valueNode.isBoolean()) {
+                    constraints.put(fieldName, valueNode.asBoolean());
+                }
+            }
         }
 
         // Handle skewed_id configuration

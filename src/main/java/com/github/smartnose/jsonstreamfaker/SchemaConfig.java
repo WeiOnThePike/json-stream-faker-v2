@@ -15,6 +15,8 @@ public class SchemaConfig {
     private boolean active;
     private boolean paused;
     private long messageCount;
+    private boolean addGenerationTimestamp;
+    private String timestampFieldName;
 
     public SchemaConfig(String schemaContent, String schemaName, String kafkaTopic, int batchSize, int intervalMs) {
         this.id = UUID.randomUUID().toString();
@@ -26,6 +28,8 @@ public class SchemaConfig {
         this.active = false;
         this.paused = false;
         this.messageCount = 0;
+        this.addGenerationTimestamp = false;
+        this.timestampFieldName = "_generatedAt";
     }
 
     public String getId() {
@@ -78,5 +82,33 @@ public class SchemaConfig {
 
     public void incrementMessageCount(long count) {
         this.messageCount += count;
+    }
+
+    /**
+     * Whether to add a generation timestamp to each message
+     */
+    public boolean isAddGenerationTimestamp() {
+        return addGenerationTimestamp;
+    }
+
+    /**
+     * Set whether to add a generation timestamp to each message
+     */
+    public void setAddGenerationTimestamp(boolean addGenerationTimestamp) {
+        this.addGenerationTimestamp = addGenerationTimestamp;
+    }
+
+    /**
+     * Get the field name for the generation timestamp
+     */
+    public String getTimestampFieldName() {
+        return timestampFieldName;
+    }
+
+    /**
+     * Set the field name for the generation timestamp
+     */
+    public void setTimestampFieldName(String timestampFieldName) {
+        this.timestampFieldName = timestampFieldName;
     }
 }

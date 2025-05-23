@@ -72,8 +72,19 @@ public class SchemaController {
                         .body("Missing required parameters. Required: schemaContent, schemaName, kafkaTopic");
             }
             
-            // Add schema
-            String schemaId = schemaManager.addSchema(schemaContent, schemaName, kafkaTopic, batchSize, intervalMs);
+            // Extract datetime-related parameters
+            boolean addGenerationTimestamp = Boolean.parseBoolean(
+                    request.getOrDefault("addGenerationTimestamp", "false").toString());
+            
+            String timestampFieldName = null;
+            if (request.containsKey("timestampFieldName")) {
+                timestampFieldName = (String) request.get("timestampFieldName");
+            }
+            
+            // Add schema with datetime options
+            String schemaId = schemaManager.addSchema(
+                    schemaContent, schemaName, kafkaTopic, batchSize, intervalMs,
+                    addGenerationTimestamp, timestampFieldName);
             
             // Start generator if requested
             Boolean autoStart = (Boolean) request.getOrDefault("autoStart", false);
