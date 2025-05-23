@@ -11,6 +11,7 @@ set -e
 #   --username USER     Specify the registry username
 #   --password PASS     Specify the registry password (use environment variable instead for security)
 #   --local             Push to local registry (defaults to localhost:5000)
+#   --port PORT         Specify the port for local registry (default: 5000)
 #   --help              Show this help message
 
 VERSION="latest"
@@ -19,6 +20,7 @@ REPOSITORY="jsonstreamfaker"
 USERNAME=""
 PASSWORD=""
 LOCAL=false
+PORT=5000
 
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
@@ -53,6 +55,11 @@ while [[ $# -gt 0 ]]; do
       LOCAL=true
       shift
       ;;
+    --port)
+      PORT="$2"
+      shift
+      shift
+      ;;
     --help)
       echo "Usage: ./publish-docker.sh [options]"
       echo ""
@@ -63,6 +70,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --username USER     Specify the registry username"
       echo "  --password PASS     Specify the registry password (use environment variable instead for security)"
       echo "  --local             Push to local registry (defaults to localhost:5000)"
+      echo "  --port PORT         Specify the port for local registry (default: 5000)"
       echo "  --help              Show this help message"
       exit 0
       ;;
@@ -81,13 +89,26 @@ fi
 
 # Handle local registry
 if [ "$LOCAL" = true ]; then
-  REGISTRY="localhost:5000"
+  REGISTRY="localhost:$PORT"
   echo "Publishing to local registry at $REGISTRY"
   
   # Check if local registry is running, if not start it
   if ! docker ps | grep -q "registry:2"; then
     echo "Local registry not running. Starting it..."
-    docker run -d -p 5000:5000 --name registry registry:2
+    # Check if port is already in use
+    if lsof -i ":$PORT" > /dev/null 2>&1; then
+      echo "Warning: Port $PORT is already in use."
+      echo "You can specify a different port with --port option."
+      echo "Attempting to start the registry anyway..."
+    fi
+    docker run -d -p $PORT:5000 --name registry registry:2
+    
+    # Check if registry started successfully
+    if ! docker ps | grep -q "registry:2"; then
+      echo "Failed to start local registry. Port $PORT may be in use."
+      echo "Try using a different port with the --port option."
+      exit 1
+    fi
   fi
 fi
 

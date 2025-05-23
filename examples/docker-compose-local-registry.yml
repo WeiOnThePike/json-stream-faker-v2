@@ -32,8 +32,8 @@ services:
       - kafka-data:/var/lib/kafka/data
 
   json-stream-faker:
-    # Pull from local Docker registry at localhost:5000
-    image: localhost:5000/jsonstreamfaker:latest
+    # Pull from local Docker registry using the port specified in environment variable
+    image: localhost:${REGISTRY_PORT:-5000}/jsonstreamfaker:latest
     depends_on:
       - kafka
     volumes:
