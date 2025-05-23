@@ -1,19 +1,20 @@
 package com.github.smartnose.jsonstreamfaker;
 
+import com.github.smartnose.jsonstreamfaker.dto.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Collection;
-import java.util.Map;
-import java.util.Properties;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * REST controller for managing JSON schemas and data generation
  */
 @RestController
 @RequestMapping("/api/schemas")
+@CrossOrigin(origins = "*") // Enable CORS for the frontend
 public class SchemaController {
     
     private final SchemaManager schemaManager;
@@ -29,66 +30,54 @@ public class SchemaController {
      * Get all schemas
      */
     @GetMapping
-    public ResponseEntity<Collection<SchemaConfig>> getAllSchemas() {
-        return ResponseEntity.ok(schemaManager.getAllSchemaConfigs());
+    public ResponseEntity<List<SchemaDto>> getAllSchemas() {
+        Collection<SchemaConfig> schemaConfigs = schemaManager.getAllSchemaConfigs();
+        List<SchemaDto> dtos = schemaConfigs.stream()
+                .map(this::convertToSchemaDto)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(dtos);
     }
     
     /**
      * Get a specific schema by ID
      */
     @GetMapping("/{id}")
-    public ResponseEntity<SchemaConfig> getSchema(@PathVariable String id) {
+    public ResponseEntity<SchemaDetailDto> getSchema(@PathVariable String id) {
         SchemaConfig config = schemaManager.getSchemaConfig(id);
         if (config == null) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok(config);
+        
+        SchemaDetailDto dto = convertToSchemaDetailDto(config);
+        return ResponseEntity.ok(dto);
     }
     
     /**
      * Add a new schema
      */
     @PostMapping
-    public ResponseEntity<?> addSchema(@RequestBody Map<String, Object> request) {
+    public ResponseEntity<?> addSchema(@RequestBody CreateSchemaDto createDto) {
         try {
             // Extract parameters
-            String schemaContent = (String) request.get("schemaContent");
-            String schemaName = (String) request.get("schemaName");
-            String kafkaTopic = (String) request.get("kafkaTopic");
-            
-            Integer batchSize = null;
-            if (request.containsKey("batchSize")) {
-                batchSize = (Integer) request.get("batchSize");
-            }
-            
-            Integer intervalMs = null;
-            if (request.containsKey("intervalMs")) {
-                intervalMs = (Integer) request.get("intervalMs");
-            }
+            String schemaContent = createDto.getSchemaContent();
+            String schemaName = createDto.getSchemaName();
+            String kafkaTopic = createDto.getKafkaTopic();
+            Integer batchSize = createDto.getBatchSize();
+            Integer intervalMs = createDto.getIntervalMs();
             
             // Validate required parameters
             if (schemaContent == null || schemaName == null || kafkaTopic == null) {
                 return ResponseEntity.badRequest()
-                        .body("Missing required parameters. Required: schemaContent, schemaName, kafkaTopic");
-            }
-            
-            // Extract datetime-related parameters
-            boolean addGenerationTimestamp = Boolean.parseBoolean(
-                    request.getOrDefault("addGenerationTimestamp", "false").toString());
-            
-            String timestampFieldName = null;
-            if (request.containsKey("timestampFieldName")) {
-                timestampFieldName = (String) request.get("timestampFieldName");
+                        .body(new ApiResponseDto("Missing required parameters. Required: schemaContent, schemaName, kafkaTopic", false));
             }
             
             // Add schema with datetime options
             String schemaId = schemaManager.addSchema(
                     schemaContent, schemaName, kafkaTopic, batchSize, intervalMs,
-                    addGenerationTimestamp, timestampFieldName);
+                    createDto.isAddGenerationTimestamp(), createDto.getTimestampFieldName());
             
             // Start generator if requested
-            Boolean autoStart = (Boolean) request.getOrDefault("autoStart", false);
-            if (autoStart) {
+            if (createDto.isAutoStart()) {
                 schemaManager.startGenerator(schemaId);
             }
             
@@ -97,7 +86,7 @@ public class SchemaController {
             
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Error adding schema: " + e.getMessage());
+                    .body(new ApiResponseDto("Error adding schema: " + e.getMessage(), false));
         }
     }
     
@@ -105,15 +94,15 @@ public class SchemaController {
      * Update Kafka properties
      */
     @PostMapping("/kafka-properties")
-    public ResponseEntity<String> updateKafkaProperties(@RequestBody Map<String, String> properties) {
+    public ResponseEntity<ApiResponseDto> updateKafkaProperties(@RequestBody Map<String, String> properties) {
         try {
             Properties kafkaProps = new Properties();
             kafkaProps.putAll(properties);
             schemaManager.setKafkaProperties(kafkaProps);
-            return ResponseEntity.ok("Kafka properties updated successfully");
+            return ResponseEntity.ok(new ApiResponseDto("Kafka properties updated successfully", true));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Error updating Kafka properties: " + e.getMessage());
+                    .body(new ApiResponseDto("Error updating Kafka properties: " + e.getMessage(), false));
         }
     }
     
@@ -121,13 +110,13 @@ public class SchemaController {
      * Start a generator
      */
     @PostMapping("/{id}/start")
-    public ResponseEntity<String> startGenerator(@PathVariable String id) {
+    public ResponseEntity<ApiResponseDto> startGenerator(@PathVariable String id) {
         boolean success = schemaManager.startGenerator(id);
         if (success) {
-            return ResponseEntity.ok("Generator started successfully");
+            return ResponseEntity.ok(new ApiResponseDto("Generator started successfully", true));
         } else {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Schema not found or could not be started");
+                    .body(new ApiResponseDto("Schema not found or could not be started", false));
         }
     }
     
@@ -135,13 +124,13 @@ public class SchemaController {
      * Pause a generator
      */
     @PostMapping("/{id}/pause")
-    public ResponseEntity<String> pauseGenerator(@PathVariable String id) {
+    public ResponseEntity<ApiResponseDto> pauseGenerator(@PathVariable String id) {
         boolean success = schemaManager.pauseGenerator(id);
         if (success) {
-            return ResponseEntity.ok("Generator paused successfully");
+            return ResponseEntity.ok(new ApiResponseDto("Generator paused successfully", true));
         } else {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Schema not found or could not be paused");
+                    .body(new ApiResponseDto("Schema not found or could not be paused", false));
         }
     }
     
@@ -149,13 +138,13 @@ public class SchemaController {
      * Stop a generator
      */
     @PostMapping("/{id}/stop")
-    public ResponseEntity<String> stopGenerator(@PathVariable String id) {
+    public ResponseEntity<ApiResponseDto> stopGenerator(@PathVariable String id) {
         boolean success = schemaManager.stopGenerator(id);
         if (success) {
-            return ResponseEntity.ok("Generator stopped successfully");
+            return ResponseEntity.ok(new ApiResponseDto("Generator stopped successfully", true));
         } else {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Schema not found or could not be stopped");
+                    .body(new ApiResponseDto("Schema not found or could not be stopped", false));
         }
     }
     
@@ -163,13 +152,13 @@ public class SchemaController {
      * Delete a schema
      */
     @DeleteMapping("/{id}")
-    public ResponseEntity<String> deleteSchema(@PathVariable String id) {
+    public ResponseEntity<ApiResponseDto> deleteSchema(@PathVariable String id) {
         boolean success = schemaManager.removeSchema(id);
         if (success) {
-            return ResponseEntity.ok("Schema removed successfully");
+            return ResponseEntity.ok(new ApiResponseDto("Schema removed successfully", true));
         } else {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Schema not found or could not be removed");
+                    .body(new ApiResponseDto("Schema not found or could not be removed", false));
         }
     }
     
@@ -177,8 +166,12 @@ public class SchemaController {
      * Get status of all generators
      */
     @GetMapping("/status")
-    public ResponseEntity<Collection<SchemaConfig>> getStatus() {
-        return ResponseEntity.ok(schemaManager.getAllSchemaConfigs());
+    public ResponseEntity<List<SchemaDto>> getStatus() {
+        Collection<SchemaConfig> schemaConfigs = schemaManager.getAllSchemaConfigs();
+        List<SchemaDto> dtos = schemaConfigs.stream()
+                .map(this::convertToSchemaDto)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(dtos);
     }
     
     /**
@@ -197,5 +190,40 @@ public class SchemaController {
             )
         );
         return ResponseEntity.ok(configMap);
+    }
+    
+    /**
+     * Convert SchemaConfig to SchemaDto
+     */
+    private SchemaDto convertToSchemaDto(SchemaConfig config) {
+        return new SchemaDto(
+            config.getId(),
+            config.getSchemaName(),
+            config.getKafkaTopic(),
+            config.isActive(),
+            config.isPaused(),
+            config.getMessageCount(),
+            config.getBatchSize(),
+            config.getIntervalMs()
+        );
+    }
+    
+    /**
+     * Convert SchemaConfig to SchemaDetailDto
+     */
+    private SchemaDetailDto convertToSchemaDetailDto(SchemaConfig config) {
+        return new SchemaDetailDto(
+            config.getId(),
+            config.getSchemaName(),
+            config.getKafkaTopic(),
+            config.isActive(),
+            config.isPaused(),
+            config.getMessageCount(),
+            config.getBatchSize(),
+            config.getIntervalMs(),
+            config.getSchemaContent(),
+            config.isAddGenerationTimestamp(),
+            config.getTimestampFieldName()
+        );
     }
 }
