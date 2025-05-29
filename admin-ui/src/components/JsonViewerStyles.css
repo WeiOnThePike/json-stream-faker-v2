@@ -1,0 +1,42 @@
+/* Custom styling for react-json-view-lite to match our dark theme */
+
+/* Target the main elements of the JSON view */
+.ljv-key {
+  color: #f92672 !important; /* Magenta color for keys */
+}
+
+.ljv-value-string {
+  color: #a6e22e !important; /* Green color for strings */
+}
+
+.ljv-value-number {
+  color: #ae81ff !important; /* Purple color for numbers */
+}
+
+.ljv-value-boolean {
+  color: #66d9ef !important; /* Blue color for booleans */
+}
+
+.ljv-value-null {
+  color: #fd971f !important; /* Orange color for null */
+}
+
+/* Container for each node in the tree */
+.ljv-node {
+  margin-left: 20px !important;
+  line-height: 1.5 !important;
+}
+
+/* The entire JSON tree container */
+.react-json-view-lite-wrapper {
+  color: #f8f8f2 !important;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace !important;
+  font-size: 14px !important;
+}
+
+/* Toggle icons */
+.ljv-toggle-icon {
+  color: #f8f8f2 !important;
+  cursor: pointer !important;
+  margin-right: 5px !important;
+}

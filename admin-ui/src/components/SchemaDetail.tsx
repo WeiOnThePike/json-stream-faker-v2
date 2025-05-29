@@ -4,9 +4,10 @@ import { SchemaDetail as SchemaDetailType } from '../types/schema';
 import { SchemaService } from '../services/schema.service';
 import './SchemaDetail.css';
 
-// Import dynamic to handle the dynamic import of react-json-view
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const ReactJson = React.lazy(() => import('react-json-view') as any);
+// Import react-json-view-lite and its styles
+import { JsonView } from 'react-json-view-lite';
+import 'react-json-view-lite/dist/index.css';
+import './JsonViewerStyles.css'; // Custom styles for JSON viewer
 
 const SchemaDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -186,19 +187,12 @@ const SchemaDetail: React.FC = () => {
       <div className="schema-content">
         <h3>Schema Content</h3>
         <div className="json-viewer">
-          <React.Suspense fallback={<div>Loading JSON viewer...</div>}>
             {jsonContent && (
-              <ReactJson
-                src={jsonContent}
-                theme="monokai"
-                name={null}
-                displayDataTypes={false}
-                displayObjectSize={false}
-                enableClipboard={false}
-                collapsed={1}
+              <JsonView 
+                data={jsonContent} 
+                shouldExpandNode={(level) => level < 1} // Expand only the first level
               />
             )}
-          </React.Suspense>
         </div>
       </div>
     </div>
