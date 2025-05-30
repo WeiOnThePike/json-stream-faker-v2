@@ -3,10 +3,15 @@ package com.github.smartnose.jsonstreamfaker;
 import com.github.smartnose.jsonstreamfaker.dto.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 /**
@@ -24,6 +29,81 @@ public class SchemaController {
     public SchemaController(SchemaManager schemaManager, JsonStreamFakerConfig config) {
         this.schemaManager = schemaManager;
         this.config = config;
+    }
+    
+    /**
+     * Stream schema updates using Server-Sent Events (SSE)
+     * This endpoint allows clients to receive real-time updates about schema message counts
+     */
+    // Shared executor service for SSE tasks to avoid creating a new thread for each client
+    private static final ExecutorService sseExecutor = Executors.newCachedThreadPool();
+    
+    @GetMapping(path = "/stream-updates", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamSchemaUpdates() {
+        SseEmitter emitter = new SseEmitter(); // Use default timeout
+        
+        // Create a task that emits schema updates every second
+        Runnable sseTask = () -> {
+            try {
+                int updateCount = 0;
+                while (!Thread.currentThread().isInterrupted()) {
+                    try {
+                        // Get all schema configs and convert to DTOs
+                        Collection<SchemaConfig> schemaConfigs = schemaManager.getAllSchemaConfigs();
+                        List<SchemaDto> dtos = schemaConfigs.stream()
+                                .map(this::convertToSchemaDto)
+                                .collect(Collectors.toList());
+                        
+                        // Send update to client
+                        emitter.send(SseEmitter.event()
+                                .name("schema-updates")
+                                .data(dtos));
+                        
+                        // Log every 60 updates (1 minute)
+                        if (++updateCount % 60 == 0) {
+                            System.out.println("Sent SSE update #" + updateCount);
+                        }
+                    } catch (Exception e) {
+                        // If client is disconnected, stop the loop
+                        if (e instanceof IllegalStateException) {
+                            System.out.println("Client disconnected, stopping SSE updates");
+                            break;
+                        }
+                    }
+                    
+                    // Wait for 1 second before sending next update
+                    Thread.sleep(1000);
+                }
+            } catch (InterruptedException e) {
+                // Thread was interrupted, complete the emitter
+                System.out.println("SSE task interrupted");
+            } catch (Exception e) {
+                System.err.println("Unexpected SSE error: " + e.getMessage());
+                emitter.completeWithError(e);
+            }
+        };
+        
+        // Submit the task to the executor
+        Future<?> future = sseExecutor.submit(sseTask);
+        
+        // Handle client disconnect to clean up resources
+        emitter.onCompletion(() -> {
+            System.out.println("SSE connection completed");
+            future.cancel(true); // Interrupt the thread to stop sending updates
+        });
+        
+        emitter.onTimeout(() -> {
+            System.out.println("SSE connection timed out");
+            future.cancel(true); // Interrupt the thread to stop sending updates
+            emitter.complete();
+        });
+        
+        emitter.onError(e -> {
+            System.out.println("SSE error: " + e.getMessage());
+            future.cancel(true); // Interrupt the thread to stop sending updates
+        });
+        
+        return emitter;
     }
     
     /**

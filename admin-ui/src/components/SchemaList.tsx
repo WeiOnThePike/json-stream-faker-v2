@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Schema } from '../types/schema';
 import { SchemaService } from '../services/schema.service';
@@ -8,10 +8,28 @@ const SchemaList: React.FC = () => {
   const [schemas, setSchemas] = useState<Schema[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const sseSubscriptionRef = useRef<{ close: () => void } | null>(null);
 
-  // Load schemas on component mount
+  // Load schemas on component mount and subscribe to real-time updates
   useEffect(() => {
+    // Initial fetch of schemas
     fetchSchemas();
+
+    // Subscribe to real-time updates
+    const subscription = SchemaService.subscribeToSchemaUpdates((updatedSchemas) => {
+      setSchemas(updatedSchemas);
+      // No need to update loading state here as we already have the initial data
+    });
+
+    // Store the subscription reference for cleanup
+    sseSubscriptionRef.current = subscription;
+
+    // Cleanup subscription when component unmounts
+    return () => {
+      if (sseSubscriptionRef.current) {
+        sseSubscriptionRef.current.close();
+      }
+    };
   }, []);
 
   // Fetch all schemas from the API
@@ -37,8 +55,7 @@ const SchemaList: React.FC = () => {
       } else {
         await SchemaService.pauseGenerator(id);
       }
-      // Refresh the list
-      fetchSchemas();
+      // No need to manually refresh since we have real-time updates now
     } catch (err) {
       setError(`Failed to ${isPaused ? 'resume' : 'pause'} schema. Please try again.`);
       console.error('Error toggling schema state:', err);
@@ -50,8 +67,7 @@ const SchemaList: React.FC = () => {
     if (window.confirm('Are you sure you want to delete this schema? This action cannot be undone.')) {
       try {
         await SchemaService.deleteSchema(id);
-        // Refresh the list
-        fetchSchemas();
+        // No need to manually refresh since we have real-time updates now
       } catch (err) {
         setError('Failed to delete schema. Please try again.');
         console.error('Error deleting schema:', err);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { SchemaDetail as SchemaDetailType } from '../types/schema';
 import { SchemaService } from '../services/schema.service';
@@ -16,6 +16,7 @@ const SchemaDetail: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [jsonContent, setJsonContent] = useState<any | null>(null);
+  const sseSubscriptionRef = useRef<{ close: () => void } | null>(null);
 
   // Load schema details on component mount
   useEffect(() => {
@@ -26,6 +27,39 @@ const SchemaDetail: React.FC = () => {
     }
 
     fetchSchemaDetails(id);
+
+    // Subscribe to real-time updates
+    const subscription = SchemaService.subscribeToSchemaUpdates((updatedSchemas) => {
+      // Find the current schema in the updated list
+      const updatedSchema = updatedSchemas.find(s => s.id === id);
+      
+      if (updatedSchema && schema) {
+        // Update only the real-time data like message count, status, etc.
+        setSchema(prevSchema => {
+          if (prevSchema) {
+            return {
+              ...prevSchema,
+              active: updatedSchema.active,
+              paused: updatedSchema.paused,
+              messageCount: updatedSchema.messageCount,
+              batchSize: updatedSchema.batchSize,
+              intervalMs: updatedSchema.intervalMs
+            };
+          }
+          return prevSchema;
+        });
+      }
+    });
+
+    // Store the subscription reference for cleanup
+    sseSubscriptionRef.current = subscription;
+
+    // Cleanup subscription when component unmounts
+    return () => {
+      if (sseSubscriptionRef.current) {
+        sseSubscriptionRef.current.close();
+      }
+    };
   }, [id]);
 
   // Parse JSON schema content when schema is loaded
@@ -39,7 +73,7 @@ const SchemaDetail: React.FC = () => {
         setError('Failed to parse schema JSON. The content may be invalid.');
       }
     }
-  }, [schema]);
+  }, [schema?.schemaContent]);
 
   // Fetch schema details from the API
   const fetchSchemaDetails = async (schemaId: string) => {
@@ -66,8 +100,7 @@ const SchemaDetail: React.FC = () => {
       } else {
         await SchemaService.pauseGenerator(id);
       }
-      // Refresh the details
-      fetchSchemaDetails(id);
+      // No need to manually refresh since we have real-time updates now
     } catch (err) {
       setError(`Failed to ${schema.paused ? 'resume' : 'pause'} schema. Please try again.`);
       console.error('Error toggling schema state:', err);
@@ -103,30 +136,44 @@ const SchemaDetail: React.FC = () => {
   };
 
   if (loading) {
-    return <div className="loading">Loading schema details...</div>;
+    return <div className="schema-detail-container loading">Loading schema details...</div>;
   }
 
-  if (error) {
-    return <div className="error-message">{error}</div>;
-  }
-
-  if (!schema) {
-    return <div className="not-found">Schema not found</div>;
+  if (error || !schema) {
+    return (
+      <div className="schema-detail-container">
+        <div className="error-message">{error || 'Schema not found'}</div>
+        <button onClick={() => navigate('/')} className="back-btn">Back to List</button>
+      </div>
+    );
   }
 
   return (
     <div className="schema-detail-container">
-      <div className="detail-header">
-        <button className="back-button" onClick={() => navigate('/')}>
-          Back to Schemas
-        </button>
+      <div className="header">
         <h2>{schema.schemaName}</h2>
+        <div className="actions">
+          <button onClick={() => navigate('/')} className="back-btn">
+            Back to List
+          </button>
+          {schema.active && (
+            <button
+              onClick={toggleSchemaState}
+              className={schema.paused ? 'resume-btn' : 'pause-btn'}
+            >
+              {schema.paused ? 'Resume' : 'Pause'}
+            </button>
+          )}
+          <button onClick={deleteSchema} className="delete-btn">
+            Delete
+          </button>
+        </div>
       </div>
-      
+
       <div className="schema-info">
-        <div className="info-section">
-          <h3>Schema Information</h3>
-          <table className="info-table">
+        <div className="details-section">
+          <h3>Details</h3>
+          <table className="details-table">
             <tbody>
               <tr>
                 <th>ID:</th>
@@ -169,30 +216,16 @@ const SchemaDetail: React.FC = () => {
             </tbody>
           </table>
         </div>
-        
-        <div className="actions-section">
-          <button 
-            onClick={toggleSchemaState}
-            disabled={!schema.active}
-            className={schema.paused ? 'resume-btn' : 'pause-btn'}
-          >
-            {schema.paused ? 'Resume Generator' : 'Pause Generator'}
-          </button>
-          <button onClick={deleteSchema} className="delete-btn">
-            Delete Schema
-          </button>
-        </div>
-      </div>
-      
-      <div className="schema-content">
-        <h3>Schema Content</h3>
-        <div className="json-viewer">
-            {jsonContent && (
-              <JsonView 
-                data={jsonContent} 
-                shouldExpandNode={(level) => level < 1} // Expand only the first level
-              />
+
+        <div className="content-section">
+          <h3>Schema Content</h3>
+          <div className="json-viewer">
+            {jsonContent ? (
+              <JsonView data={jsonContent} />
+            ) : (
+              <div className="no-content">No valid JSON content to display</div>
             )}
+          </div>
         </div>
       </div>
     </div>
