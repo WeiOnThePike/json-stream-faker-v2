@@ -79,64 +79,165 @@ export const SchemaService = {
    */
   subscribeToSchemaUpdates: (callback: (schemas: Schema[]) => void) => {
     let reconnectAttempts = 0;
-    const maxReconnectAttempts = 5;
-    const reconnectDelay = 2000; // Base delay in ms
-    
-    // Function to create the event source
+    const maxReconnectAttempts = 20; // Increased maximum attempts
+    const baseReconnectDelay = 500; // Reduced initial delay for faster recovery
+    let eventSource: EventSource | null = null;
+    let isManualClose = false;
+    let heartbeatTimer: number | null = null;
+
+    // Function to create the event source with error handling
     const createEventSource = () => {
-      // Create a new SSE connection
-      const eventSource = new EventSource(`${API_URL}/stream-updates`);
+      console.log("Creating new SSE connection...");
       
-      // Listen for schema updates
-      eventSource.addEventListener('schema-updates', (event) => {
-        try {
-          const schemas = JSON.parse(event.data as string) as Schema[];
-          // Reset reconnect attempts on successful data
-          reconnectAttempts = 0;
-          callback(schemas);
-        } catch (e) {
-          console.error('Error parsing SSE data:', e);
+      try {
+        // Close existing connection if any
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
         }
-      });
-      
-      // Handle successful connection
-      eventSource.onopen = () => {
-        console.log('SSE connection established');
-        reconnectAttempts = 0; // Reset on successful connection
-      };
-      
-      // Handle errors with exponential backoff
-      eventSource.onerror = (error) => {
-        eventSource.close();
         
-        if (reconnectAttempts < maxReconnectAttempts) {
-          reconnectAttempts++;
-          // Exponential backoff with jitter
-          const delay = reconnectDelay * Math.pow(2, reconnectAttempts - 1) * (0.8 + Math.random() * 0.4);
-          console.warn(`SSE connection error. Reconnecting in ${Math.round(delay / 1000)} seconds... (Attempt ${reconnectAttempts}/${maxReconnectAttempts})`);
-          
-          setTimeout(() => {
-            try {
-              createEventSource();
-            } catch (e) {
-              console.error('Error recreating event source:', e);
-            }
-          }, delay);
-        } else {
-          console.error('Maximum SSE reconnect attempts reached.');
+        // Clear any existing heartbeat timer
+        if (heartbeatTimer) {
+          clearTimeout(heartbeatTimer);
+          heartbeatTimer = null;
         }
-      };
+
+        // Create a new EventSource with a cache buster to avoid cached responses
+        const timestamp = new Date().getTime();
+        eventSource = new EventSource(`${API_URL}/stream-updates?_=${timestamp}`);
+        
+        // Set up a heartbeat check
+        heartbeatTimer = window.setTimeout(() => {
+          console.warn('SSE heartbeat timeout after 15s. Reconnecting...');
+          reconnect();
+        }, 15000);
+        
+        // Listen for schema updates
+        eventSource.addEventListener('schema-updates', (event) => {
+          try {
+            // Reset heartbeat timer on each message
+            if (heartbeatTimer) clearTimeout(heartbeatTimer);
+            
+            const schemas = JSON.parse(event.data as string) as Schema[];
+            // Reset reconnect attempts on successful data
+            reconnectAttempts = 0;
+            callback(schemas);
+            
+            // Set up a new heartbeat timer
+            heartbeatTimer = window.setTimeout(() => {
+              console.warn('SSE message timeout. Reconnecting...');
+              reconnect();
+            }, 15000); // 15 second timeout between messages
+          } catch (e) {
+            console.error('Error parsing SSE data:', e);
+          }
+        });
+        
+        // Handle successful connection
+        eventSource.onopen = () => {
+          console.log('SSE connection established successfully');
+          reconnectAttempts = 0; // Reset on successful connection
+          
+          // Fetch data immediately on connection to avoid waiting for first event
+          SchemaService.getAllSchemas()
+            .then(schemas => callback(schemas))
+            .catch(err => console.error('Error fetching initial schemas:', err));
+        };
+        
+        // Handle errors with improved logging
+        eventSource.onerror = (error) => {
+          console.warn('SSE connection error occurred');
+          
+          // Don't attempt to reconnect if manually closed
+          if (isManualClose) {
+            return;
+          }
+          
+          // Clean up heartbeat timer
+          if (heartbeatTimer) {
+            clearTimeout(heartbeatTimer);
+            heartbeatTimer = null;
+          }
+          
+          reconnect();
+        };
+      } catch (e) {
+        console.error('Error creating EventSource:', e);
+        reconnect();
+      }
       
       return eventSource;
     };
     
+    // Function to handle reconnection logic
+    const reconnect = () => {
+      try {
+        // Close the existing connection
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+        
+        if (heartbeatTimer) {
+          clearTimeout(heartbeatTimer);
+          heartbeatTimer = null;
+        }
+        
+        if (reconnectAttempts < maxReconnectAttempts && !isManualClose) {
+          reconnectAttempts++;
+          // Linear backoff with small jitter for more predictable reconnection
+          const delay = Math.min(baseReconnectDelay * reconnectAttempts, 5000) * (0.9 + Math.random() * 0.2);
+          console.warn(`SSE connection closed. Reconnecting in ${Math.round(delay / 1000)} seconds... (Attempt ${reconnectAttempts}/${maxReconnectAttempts})`);
+          
+          setTimeout(() => {
+            if (!isManualClose) {
+              createEventSource();
+            }
+          }, delay);
+        } else if (!isManualClose) {
+          console.error('Maximum SSE reconnect attempts reached. Falling back to polling...');
+          // Use polling as fallback when SSE fails repeatedly
+          pollForUpdates();
+        }
+      } catch (e) {
+        console.error('Error during reconnection:', e);
+      }
+    };
+    
+    // Function to periodically poll for updates as a fallback
+    const pollForUpdates = () => {
+      if (isManualClose) return;
+      
+      console.log("Using REST API fallback to fetch schemas");
+      SchemaService.getAllSchemas()
+        .then(schemas => {
+          callback(schemas);
+          setTimeout(pollForUpdates, 2000); // Poll every 2 seconds as fallback
+        })
+        .catch(err => {
+          console.error('Error in fallback polling:', err);
+          setTimeout(pollForUpdates, 5000); // Retry after 5 seconds on error
+        });
+    };
+    
     // Create initial event source
-    const eventSource = createEventSource();
+    eventSource = createEventSource();
     
     // Return object with close method to unsubscribe
     return {
       close: () => {
-        eventSource.close();
+        console.log('Manually closing SSE connection');
+        isManualClose = true;
+        
+        if (heartbeatTimer) {
+          clearTimeout(heartbeatTimer);
+          heartbeatTimer = null;
+        }
+        
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
       }
     };
   }

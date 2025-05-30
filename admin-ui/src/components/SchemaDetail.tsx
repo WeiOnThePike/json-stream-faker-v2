@@ -28,55 +28,71 @@ const SchemaDetail: React.FC = () => {
       return;
     }
 
+    // Initial fetch of schema details (this will populate the UI while SSE connection establishes)
     fetchSchemaDetails(id);
 
-    // Subscribe to real-time updates
-    const subscription = SchemaService.subscribeToSchemaUpdates((updatedSchemas) => {
-      // Find the current schema in the updated list
-      const updatedSchema = updatedSchemas.find(s => s.id === id);
+    let reconnectTimer: NodeJS.Timeout | null = null;
+
+    // Function to setup SSE subscription with reconnection handling
+    const setupSubscription = () => {
+      console.log('Setting up SSE subscription for SchemaDetail');
       
-      if (updatedSchema && schema) {
-        // Check if the message count has changed
-        const prevCount = previousCountRef.current;
-        const newCount = updatedSchema.messageCount;
+      // Subscribe to real-time updates
+      const subscription = SchemaService.subscribeToSchemaUpdates((updatedSchemas) => {
+        // Find the current schema in the updated list
+        const updatedSchema = updatedSchemas.find(s => s.id === id);
         
-        if (prevCount !== newCount && prevCount !== 0) {
-          // Trigger the animation
-          setMessageCountUpdated(true);
+        if (updatedSchema && schema) {
+          // Check if the message count has changed
+          const prevCount = previousCountRef.current;
+          const newCount = updatedSchema.messageCount;
           
-          // Reset the animation after it completes
-          setTimeout(() => {
-            setMessageCountUpdated(false);
-          }, 800); // Match this to the animation duration
-        }
-        
-        // Update the previous count for next comparison
-        previousCountRef.current = newCount;
-        
-        // Update only the real-time data like message count, status, etc.
-        setSchema(prevSchema => {
-          if (prevSchema) {
-            return {
-              ...prevSchema,
-              active: updatedSchema.active,
-              paused: updatedSchema.paused,
-              messageCount: updatedSchema.messageCount,
-              batchSize: updatedSchema.batchSize,
-              intervalMs: updatedSchema.intervalMs
-            };
+          if (prevCount !== newCount && prevCount !== 0) {
+            // Trigger the animation
+            setMessageCountUpdated(true);
+            
+            // Reset the animation after it completes
+            setTimeout(() => {
+              setMessageCountUpdated(false);
+            }, 800); // Match this to the animation duration
           }
-          return prevSchema;
-        });
-      }
-    });
+          
+          // Update the previous count for next comparison
+          previousCountRef.current = newCount;
+          
+          // Update only the real-time data like message count, status, etc.
+          setSchema(prevSchema => {
+            if (prevSchema) {
+              return {
+                ...prevSchema,
+                active: updatedSchema.active,
+                paused: updatedSchema.paused,
+                messageCount: updatedSchema.messageCount,
+                batchSize: updatedSchema.batchSize,
+                intervalMs: updatedSchema.intervalMs
+              };
+            }
+            return prevSchema;
+          });
+        }
+      });
 
-    // Store the subscription reference for cleanup
-    sseSubscriptionRef.current = subscription;
-
+      // Store the subscription reference for cleanup
+      sseSubscriptionRef.current = subscription;
+    };
+    
+    // Setup the initial subscription
+    setupSubscription();
+    
     // Cleanup subscription when component unmounts
     return () => {
       if (sseSubscriptionRef.current) {
+        console.log('Closing SSE subscription for SchemaDetail');
         sseSubscriptionRef.current.close();
+      }
+      
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
       }
     };
   }, [id]);

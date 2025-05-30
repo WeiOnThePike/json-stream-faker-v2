@@ -14,43 +14,58 @@ const SchemaList: React.FC = () => {
 
   // Load schemas on component mount and subscribe to real-time updates
   useEffect(() => {
-    // Initial fetch of schemas
+    // Initial fetch of schemas (this will populate the list while SSE connection establishes)
     fetchSchemas();
 
-    // Subscribe to real-time updates
-    const subscription = SchemaService.subscribeToSchemaUpdates((updatedSchemas) => {
-      // Track which schemas have updated message counts
-      const updatedMessageCounts: Record<string, boolean> = {};
+    let reconnectTimer: NodeJS.Timeout | null = null;
+    
+    // Function to setup SSE subscription with reconnection handling
+    const setupSubscription = () => {
+      console.log('Setting up SSE subscription for SchemaList');
       
-      updatedSchemas.forEach(schema => {
-        const prevCount = previousCountsRef.current[schema.id] || 0;
-        if (prevCount !== schema.messageCount && prevCount !== 0) {
-          updatedMessageCounts[schema.id] = true;
-        }
-        // Update the previous counts for next comparison
-        previousCountsRef.current[schema.id] = schema.messageCount;
-      });
-      
-      setSchemas(updatedSchemas);
-      
-      // Set the updated counts to show animation
-      if (Object.keys(updatedMessageCounts).length > 0) {
-        setUpdatedCounts(updatedMessageCounts);
+      // Subscribe to real-time updates
+      const subscription = SchemaService.subscribeToSchemaUpdates((updatedSchemas) => {
+        // Track which schemas have updated message counts
+        const updatedMessageCounts: Record<string, boolean> = {};
         
-        // Clear the animation classes after animation completes
-        setTimeout(() => {
-          setUpdatedCounts({});
-        }, 800); // Match this to the animation duration
-      }
-    });
+        updatedSchemas.forEach(schema => {
+          const prevCount = previousCountsRef.current[schema.id] || 0;
+          if (prevCount !== schema.messageCount && prevCount !== 0) {
+            updatedMessageCounts[schema.id] = true;
+          }
+          // Update the previous counts for next comparison
+          previousCountsRef.current[schema.id] = schema.messageCount;
+        });
+        
+        setSchemas(updatedSchemas);
+        
+        // Set the updated counts to show animation
+        if (Object.keys(updatedMessageCounts).length > 0) {
+          setUpdatedCounts(updatedMessageCounts);
+          
+          // Clear the animation classes after animation completes
+          setTimeout(() => {
+            setUpdatedCounts({});
+          }, 800); // Match this to the animation duration
+        }
+      });
 
-    // Store the subscription reference for cleanup
-    sseSubscriptionRef.current = subscription;
+      // Store the subscription reference for cleanup
+      sseSubscriptionRef.current = subscription;
+    };
+    
+    // Setup the initial subscription
+    setupSubscription();
 
     // Cleanup subscription when component unmounts
     return () => {
       if (sseSubscriptionRef.current) {
+        console.log('Closing SSE subscription for SchemaList');
         sseSubscriptionRef.current.close();
+      }
+      
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
       }
     };
   }, []);
