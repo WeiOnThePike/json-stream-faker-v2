@@ -35,6 +35,9 @@ public class KafkaDataSink implements DataSink {
     private final List<JSONObject> batch;
     private final ScheduledExecutorService scheduler;
     private final SchemaConfig schemaConfig;
+    private int batchCounter = 0;
+    private int messagesSinceLastLog = 0;
+    private static final int LOG_FREQUENCY = 50;
     
     /**
      * Creates a Kafka data sink for a specific schema
@@ -99,7 +102,16 @@ public class KafkaDataSink implements DataSink {
                 producer.send(record).get();
             }
             
-            logger.info("Sent batch of {} messages to Kafka topic {}", batch.size(), topic);
+            int currentBatchSize = batch.size();
+            messagesSinceLastLog += currentBatchSize;
+            batchCounter++;
+            
+            if (batchCounter >= LOG_FREQUENCY) {
+                logger.info("Sent {} messages in {} batches to Kafka topic {}", messagesSinceLastLog, LOG_FREQUENCY, topic);
+                batchCounter = 0;
+                messagesSinceLastLog = 0;
+            }
+            
             batch.clear();
         } catch (InterruptedException | ExecutionException e) {
             logger.error("Error sending batch to Kafka for topic {}: {}", topic, e.getMessage());
@@ -109,7 +121,17 @@ public class KafkaDataSink implements DataSink {
     
     @Override
     public synchronized void flush() throws IOException {
-        flushBatch();
+        if (!batch.isEmpty()) {
+            flushBatch();
+        }
+        
+        // Log any remaining messages if we've collected some but haven't logged yet
+        if (batchCounter > 0 && messagesSinceLastLog > 0) {
+            logger.info("Sent {} messages in {} batches to Kafka topic {}", messagesSinceLastLog, batchCounter, topic);
+            batchCounter = 0;
+            messagesSinceLastLog = 0;
+        }
+        
         producer.flush();
     }
     

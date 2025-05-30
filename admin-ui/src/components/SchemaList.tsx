@@ -8,7 +8,9 @@ const SchemaList: React.FC = () => {
   const [schemas, setSchemas] = useState<Schema[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [updatedCounts, setUpdatedCounts] = useState<Record<string, boolean>>({});
   const sseSubscriptionRef = useRef<{ close: () => void } | null>(null);
+  const previousCountsRef = useRef<Record<string, number>>({});
 
   // Load schemas on component mount and subscribe to real-time updates
   useEffect(() => {
@@ -17,8 +19,29 @@ const SchemaList: React.FC = () => {
 
     // Subscribe to real-time updates
     const subscription = SchemaService.subscribeToSchemaUpdates((updatedSchemas) => {
+      // Track which schemas have updated message counts
+      const updatedMessageCounts: Record<string, boolean> = {};
+      
+      updatedSchemas.forEach(schema => {
+        const prevCount = previousCountsRef.current[schema.id] || 0;
+        if (prevCount !== schema.messageCount && prevCount !== 0) {
+          updatedMessageCounts[schema.id] = true;
+        }
+        // Update the previous counts for next comparison
+        previousCountsRef.current[schema.id] = schema.messageCount;
+      });
+      
       setSchemas(updatedSchemas);
-      // No need to update loading state here as we already have the initial data
+      
+      // Set the updated counts to show animation
+      if (Object.keys(updatedMessageCounts).length > 0) {
+        setUpdatedCounts(updatedMessageCounts);
+        
+        // Clear the animation classes after animation completes
+        setTimeout(() => {
+          setUpdatedCounts({});
+        }, 800); // Match this to the animation duration
+      }
     });
 
     // Store the subscription reference for cleanup
@@ -119,7 +142,9 @@ const SchemaList: React.FC = () => {
                 </td>
                 <td>{schema.kafkaTopic}</td>
                 <td>{renderStatus(schema)}</td>
-                <td>{schema.messageCount.toLocaleString()}</td>
+                <td className={updatedCounts[schema.id] ? 'message-count-updated' : ''}>
+                  {schema.messageCount.toLocaleString()}
+                </td>
                 <td>{schema.batchSize}</td>
                 <td>{schema.intervalMs}</td>
                 <td className="actions">

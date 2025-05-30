@@ -104,7 +104,7 @@ public class GenerationController {
                 dataSink.send(jsonObject);
                 
                 long count = messageCount.incrementAndGet();
-                if (count % 1000 == 0) {
+                if (count % 5000 == 0) {
                     logger.info("Generated {} messages", count);
                 }
                 

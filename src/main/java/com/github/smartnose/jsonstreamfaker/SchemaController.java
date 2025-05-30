@@ -59,8 +59,8 @@ public class SchemaController {
                                 .name("schema-updates")
                                 .data(dtos));
                         
-                        // Log every 60 updates (1 minute)
-                        if (++updateCount % 60 == 0) {
+                        // Log every 5 updates (5 minute)
+                        if (++updateCount % 5 == 0) {
                             System.out.println("Sent SSE update #" + updateCount);
                         }
                     } catch (Exception e) {
@@ -71,8 +71,8 @@ public class SchemaController {
                         }
                     }
                     
-                    // Wait for 1 second before sending next update
-                    Thread.sleep(1000);
+                    // Wait for 200ms before sending next update
+                    Thread.sleep(200);
                 }
             } catch (InterruptedException e) {
                 // Thread was interrupted, complete the emitter

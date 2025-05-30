@@ -16,7 +16,9 @@ const SchemaDetail: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [jsonContent, setJsonContent] = useState<any | null>(null);
+  const [messageCountUpdated, setMessageCountUpdated] = useState<boolean>(false);
   const sseSubscriptionRef = useRef<{ close: () => void } | null>(null);
+  const previousCountRef = useRef<number>(0);
 
   // Load schema details on component mount
   useEffect(() => {
@@ -34,6 +36,23 @@ const SchemaDetail: React.FC = () => {
       const updatedSchema = updatedSchemas.find(s => s.id === id);
       
       if (updatedSchema && schema) {
+        // Check if the message count has changed
+        const prevCount = previousCountRef.current;
+        const newCount = updatedSchema.messageCount;
+        
+        if (prevCount !== newCount && prevCount !== 0) {
+          // Trigger the animation
+          setMessageCountUpdated(true);
+          
+          // Reset the animation after it completes
+          setTimeout(() => {
+            setMessageCountUpdated(false);
+          }, 800); // Match this to the animation duration
+        }
+        
+        // Update the previous count for next comparison
+        previousCountRef.current = newCount;
+        
         // Update only the real-time data like message count, status, etc.
         setSchema(prevSchema => {
           if (prevSchema) {
@@ -193,7 +212,9 @@ const SchemaDetail: React.FC = () => {
               </tr>
               <tr>
                 <th>Message Count:</th>
-                <td>{schema.messageCount.toLocaleString()}</td>
+                <td className={messageCountUpdated ? 'message-count-updated' : ''}>
+                  {schema.messageCount.toLocaleString()}
+                </td>
               </tr>
               <tr>
                 <th>Batch Size:</th>

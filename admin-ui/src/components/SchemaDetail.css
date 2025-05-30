@@ -49,6 +49,45 @@
   color: #333;
 }
 
+/* Animation for the message count updates */
+@keyframes highlightUpdate {
+  0% {
+    background-color: rgba(255, 255, 0, 0.4); /* Light yellow flash */
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.message-count-updated {
+  animation: highlightUpdate 0.8s ease-out;
+  position: relative;
+  font-weight: bold;
+}
+
+.message-count-updated::after {
+  content: "+";
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  color: #28a745;
+  font-weight: bold;
+  font-size: 16px;
+  opacity: 1;
+  animation: fadeUp 1s ease-out;
+}
+
+@keyframes fadeUp {
+  0% { 
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% { 
+    opacity: 0;
+    transform: translateY(-15px);
+  }
+}
+
 .info-table {
   width: 100%;
   border-collapse: collapse;
