@@ -1,5 +1,6 @@
 package com.github.smartnose.jsonstreamfaker;
 
+import com.github.smartnose.jsonstreamfaker.dto.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -9,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -55,12 +57,15 @@ public class SchemaControllerTest {
         when(schemaManager.getAllSchemaConfigs()).thenReturn(schemas);
         
         // Call method under test
-        ResponseEntity<Collection<SchemaConfig>> response = schemaController.getAllSchemas();
+        ResponseEntity<List<SchemaDto>> response = schemaController.getAllSchemas();
         
         // Verify results
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(2, response.getBody().size());
-        assertTrue(response.getBody().containsAll(schemas));
+        // Verify IDs match those in the test data
+        List<String> responseIds = response.getBody().stream().map(SchemaDto::getId).collect(Collectors.toList());
+        List<String> expectedIds = schemas.stream().map(SchemaConfig::getId).collect(Collectors.toList());
+        assertTrue(responseIds.containsAll(expectedIds));
         
         // Verify interactions
         verify(schemaManager, times(1)).getAllSchemaConfigs();
@@ -76,11 +81,15 @@ public class SchemaControllerTest {
         when(schemaManager.getSchemaConfig(schemaId)).thenReturn(sampleSchema);
         
         // Call method under test
-        ResponseEntity<SchemaConfig> response = schemaController.getSchema(schemaId);
+        ResponseEntity<SchemaDetailDto> response = schemaController.getSchema(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(sampleSchema, response.getBody());
+        assertNotNull(response.getBody());
+        assertEquals(schemaId, response.getBody().getId());
+        assertEquals(sampleSchema.getSchemaName(), response.getBody().getSchemaName());
+        assertEquals(sampleSchema.getKafkaTopic(), response.getBody().getKafkaTopic());
+        assertEquals(sampleSchema.getSchemaContent(), response.getBody().getSchemaContent());
         
         // Verify interactions
         verify(schemaManager, times(1)).getSchemaConfig(schemaId);
@@ -95,7 +104,7 @@ public class SchemaControllerTest {
         when(schemaManager.getSchemaConfig(schemaId)).thenReturn(null);
         
         // Call method under test
-        ResponseEntity<SchemaConfig> response = schemaController.getSchema(schemaId);
+        ResponseEntity<SchemaDetailDto> response = schemaController.getSchema(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
@@ -108,18 +117,17 @@ public class SchemaControllerTest {
     @Test
     public void testAddSchema_Success() throws Exception {
         // Prepare test data
-        Map<String, Object> request = new HashMap<>();
-        request.put("schemaContent", "{\"type\": \"object\", \"properties\": {}}");
-        request.put("schemaName", "Test Schema");
-        request.put("kafkaTopic", "test-topic");
-        request.put("batchSize", 50);
-        request.put("intervalMs", 500);
-        request.put("autoStart", true);
+        CreateSchemaDto createDto = new CreateSchemaDto();
+        createDto.setSchemaContent("{\"type\": \"object\", \"properties\": {}}");
+        createDto.setSchemaName("Test Schema");
+        createDto.setKafkaTopic("test-topic");
+        createDto.setBatchSize(50);
+        createDto.setIntervalMs(500);
+        createDto.setAutoStart(true);
         
         String expectedSchemaId = "test-add-schema-id";
         
         // Setup mock behavior - mock the 7-parameter version that's called by the controller
-        // Use a spy to track the actual parameters received
         doReturn(expectedSchemaId).when(schemaManager).addSchema(
             anyString(), 
             anyString(), 
@@ -132,15 +140,13 @@ public class SchemaControllerTest {
         when(schemaManager.startGenerator(expectedSchemaId)).thenReturn(true);
         
         // Call method under test
-        ResponseEntity<?> response = schemaController.addSchema(request);
-        
-        // Debug output - print the response if it's an error
-        System.out.println("Response status: " + response.getStatusCode());
-        System.out.println("Response body: " + response.getBody());
+        ResponseEntity<?> response = schemaController.addSchema(createDto);
         
         // Verify results
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
-        Map<String, String> responseBody = (Map<String, String>) response.getBody();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> responseBody = (Map<String, Object>) response.getBody();
+        assertNotNull(responseBody);
         assertEquals(expectedSchemaId, responseBody.get("id"));
         assertEquals("Schema added successfully", responseBody.get("message"));
     }
@@ -148,19 +154,25 @@ public class SchemaControllerTest {
     @Test
     public void testAddSchema_MissingRequiredFields() throws Exception {
         // Prepare test data with missing required fields
-        Map<String, Object> request = new HashMap<>();
-        request.put("schemaName", "Test Schema");
+        CreateSchemaDto createDto = new CreateSchemaDto();
+        createDto.setSchemaName("Test Schema");
         // Missing schemaContent and kafkaTopic
         
         // Call method under test
-        ResponseEntity<?> response = schemaController.addSchema(request);
+        ResponseEntity<?> response = schemaController.addSchema(createDto);
         
         // Verify results
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertEquals("Missing required parameters. Required: schemaContent, schemaName, kafkaTopic", response.getBody());
+        ApiResponseDto responseBody = (ApiResponseDto) response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Missing required parameters. Required: schemaContent, schemaName, kafkaTopic", responseBody.getMessage());
+        assertFalse(responseBody.isSuccess());
         
-        // Verify no interactions with schema manager
-        verify(schemaManager, never()).addSchema(anyString(), anyString(), anyString(), any(), any());
+        // Verify no interactions with schema manager for adding schema
+        verify(schemaManager, never()).addSchema(
+            anyString(), anyString(), anyString(), 
+            any(Integer.class), any(Integer.class),
+            anyBoolean(), anyString());
     }
 
     @Test
@@ -171,11 +183,14 @@ public class SchemaControllerTest {
         properties.put("acks", "all");
         
         // Call method under test
-        ResponseEntity<String> response = schemaController.updateKafkaProperties(properties);
+        ResponseEntity<ApiResponseDto> response = schemaController.updateKafkaProperties(properties);
         
         // Verify results
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals("Kafka properties updated successfully", response.getBody());
+        ApiResponseDto responseBody = response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Kafka properties updated successfully", responseBody.getMessage());
+        assertTrue(responseBody.isSuccess());
         
         // Verify interactions
         verify(schemaManager).setKafkaProperties(any(Properties.class));
@@ -190,11 +205,14 @@ public class SchemaControllerTest {
         when(schemaManager.startGenerator(schemaId)).thenReturn(true);
         
         // Call method under test
-        ResponseEntity<String> response = schemaController.startGenerator(schemaId);
+        ResponseEntity<ApiResponseDto> response = schemaController.startGenerator(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals("Generator started successfully", response.getBody());
+        ApiResponseDto responseBody = response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Generator started successfully", responseBody.getMessage());
+        assertTrue(responseBody.isSuccess());
         
         // Verify interactions
         verify(schemaManager).startGenerator(schemaId);
@@ -209,11 +227,14 @@ public class SchemaControllerTest {
         when(schemaManager.startGenerator(schemaId)).thenReturn(false);
         
         // Call method under test
-        ResponseEntity<String> response = schemaController.startGenerator(schemaId);
+        ResponseEntity<ApiResponseDto> response = schemaController.startGenerator(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
-        assertEquals("Schema not found or could not be started", response.getBody());
+        ApiResponseDto responseBody = response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Schema not found or could not be started", responseBody.getMessage());
+        assertFalse(responseBody.isSuccess());
         
         // Verify interactions
         verify(schemaManager).startGenerator(schemaId);
@@ -228,11 +249,14 @@ public class SchemaControllerTest {
         when(schemaManager.pauseGenerator(schemaId)).thenReturn(true);
         
         // Call method under test
-        ResponseEntity<String> response = schemaController.pauseGenerator(schemaId);
+        ResponseEntity<ApiResponseDto> response = schemaController.pauseGenerator(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals("Generator paused successfully", response.getBody());
+        ApiResponseDto responseBody = response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Generator paused successfully", responseBody.getMessage());
+        assertTrue(responseBody.isSuccess());
         
         // Verify interactions
         verify(schemaManager).pauseGenerator(schemaId);
@@ -247,11 +271,14 @@ public class SchemaControllerTest {
         when(schemaManager.pauseGenerator(schemaId)).thenReturn(false);
         
         // Call method under test
-        ResponseEntity<String> response = schemaController.pauseGenerator(schemaId);
+        ResponseEntity<ApiResponseDto> response = schemaController.pauseGenerator(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
-        assertEquals("Schema not found or could not be paused", response.getBody());
+        ApiResponseDto responseBody = response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Schema not found or could not be paused", responseBody.getMessage());
+        assertFalse(responseBody.isSuccess());
         
         // Verify interactions
         verify(schemaManager).pauseGenerator(schemaId);
@@ -266,11 +293,14 @@ public class SchemaControllerTest {
         when(schemaManager.stopGenerator(schemaId)).thenReturn(true);
         
         // Call method under test
-        ResponseEntity<String> response = schemaController.stopGenerator(schemaId);
+        ResponseEntity<ApiResponseDto> response = schemaController.stopGenerator(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals("Generator stopped successfully", response.getBody());
+        ApiResponseDto responseBody = response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Generator stopped successfully", responseBody.getMessage());
+        assertTrue(responseBody.isSuccess());
         
         // Verify interactions
         verify(schemaManager).stopGenerator(schemaId);
@@ -285,11 +315,14 @@ public class SchemaControllerTest {
         when(schemaManager.stopGenerator(schemaId)).thenReturn(false);
         
         // Call method under test
-        ResponseEntity<String> response = schemaController.stopGenerator(schemaId);
+        ResponseEntity<ApiResponseDto> response = schemaController.stopGenerator(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
-        assertEquals("Schema not found or could not be stopped", response.getBody());
+        ApiResponseDto responseBody = response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Schema not found or could not be stopped", responseBody.getMessage());
+        assertFalse(responseBody.isSuccess());
         
         // Verify interactions
         verify(schemaManager).stopGenerator(schemaId);
@@ -304,11 +337,14 @@ public class SchemaControllerTest {
         when(schemaManager.removeSchema(schemaId)).thenReturn(true);
         
         // Call method under test
-        ResponseEntity<String> response = schemaController.deleteSchema(schemaId);
+        ResponseEntity<ApiResponseDto> response = schemaController.deleteSchema(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals("Schema removed successfully", response.getBody());
+        ApiResponseDto responseBody = response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Schema removed successfully", responseBody.getMessage());
+        assertTrue(responseBody.isSuccess());
         
         // Verify interactions
         verify(schemaManager).removeSchema(schemaId);
@@ -323,11 +359,14 @@ public class SchemaControllerTest {
         when(schemaManager.removeSchema(schemaId)).thenReturn(false);
         
         // Call method under test
-        ResponseEntity<String> response = schemaController.deleteSchema(schemaId);
+        ResponseEntity<ApiResponseDto> response = schemaController.deleteSchema(schemaId);
         
         // Verify results
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
-        assertEquals("Schema not found or could not be removed", response.getBody());
+        ApiResponseDto responseBody = response.getBody();
+        assertNotNull(responseBody);
+        assertEquals("Schema not found or could not be removed", responseBody.getMessage());
+        assertFalse(responseBody.isSuccess());
         
         // Verify interactions
         verify(schemaManager).removeSchema(schemaId);
@@ -345,18 +384,23 @@ public class SchemaControllerTest {
         when(schemaManager.getAllSchemaConfigs()).thenReturn(schemas);
         
         // Call method under test
-        ResponseEntity<Collection<SchemaConfig>> response = schemaController.getStatus();
+        ResponseEntity<List<SchemaDto>> response = schemaController.getStatus();
         
         // Verify results
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(2, response.getBody().size());
-        assertTrue(response.getBody().containsAll(schemas));
+        
+        // Verify IDs match those in the test data
+        List<String> responseIds = response.getBody().stream().map(SchemaDto::getId).collect(Collectors.toList());
+        List<String> expectedIds = schemas.stream().map(SchemaConfig::getId).collect(Collectors.toList());
+        assertTrue(responseIds.containsAll(expectedIds));
         
         // Verify interactions
         verify(schemaManager).getAllSchemaConfigs();
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     public void testGetConfig() {
         // Call method under test
         ResponseEntity<Map<String, Object>> response = schemaController.getConfig();
@@ -364,6 +408,7 @@ public class SchemaControllerTest {
         // Verify results
         assertEquals(HttpStatus.OK, response.getStatusCode());
         Map<String, Object> responseBody = response.getBody();
+        assertNotNull(responseBody);
         
         // Check Kafka config
         Map<String, Object> kafkaConfig = (Map<String, Object>) responseBody.get("kafka");

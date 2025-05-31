@@ -26,3 +26,5 @@ replay_pid*
 .gradle/
 .idea/
 build
+**/node_modules/
+admin-ui/node_modules/

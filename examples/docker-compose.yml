@@ -23,7 +23,7 @@ services:
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
 
-  json-stream-faker:
+  backend:
     image: jsonstreamfaker:latest
     depends_on:
       - kafka
@@ -35,6 +35,18 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SPRING_PROFILES_ACTIVE: prod
       SERVER_PORT: 8085
+    container_name: jsf-backend
+
+  # JSON Stream Faker Admin UI
+  admin-ui:
+    build:
+      context: ../admin-ui
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    container_name: jsf-admin-ui
 
   # Optional: Kafka UI for monitoring
   kafka-ui:
