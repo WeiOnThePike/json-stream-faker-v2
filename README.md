@@ -13,12 +13,22 @@ A Java service for generating and streaming fake JSON data according to multiple
 - Monitor event counts and status
 - Containerized application for easy deployment
 
+## Documentation
+
+Detailed documentation is available in the `/docs` directory:
+
+- [Usage Guide](docs/usage.md) - How to use the application
+- [Build and Deployment Guide](docs/build-and-deployment.md) - Complete guide to building and deploying the application
+- [Docker Management Guide](docs/docker-management.md) - Detailed information about Docker image management
+- [SSE Connection Stability](docs/sse_connection_stability.md) - Information about Server-Sent Events implementation
+
 ## Running with Docker Compose
 
 The easiest way to run the JSON Stream Faker Service along with Kafka is to use the provided docker-compose file:
 
 ```bash
-# First build the application and Docker image
+# First build the application and Docker images
+./build-all.sh
 ./build.sh
 
 # Run the full stack with Docker Compose

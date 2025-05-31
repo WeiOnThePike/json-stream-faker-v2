@@ -39,14 +39,16 @@ services:
 
   # JSON Stream Faker Admin UI
   admin-ui:
-    build:
-      context: ../admin-ui
-      dockerfile: Dockerfile
+    image: jsonstreamfaker-ui:latest
     ports:
-      - "3000:80"
+      - "4000:80"
     depends_on:
       - backend
     container_name: jsf-admin-ui
+    environment:
+      # Set environment variables if needed
+      REACT_APP_API_URL: "http://localhost:8085"
+    restart: unless-stopped
 
   # Optional: Kafka UI for monitoring
   kafka-ui:

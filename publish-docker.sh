@@ -1,26 +1,32 @@
 #!/bin/bash
 set -e
 
-# Script to publish the JSON Stream Faker Docker image to a repository
+# Script to publish the JSON Stream Faker Docker images (backend and frontend) to a repository
 # Usage: ./publish-docker.sh [options]
 #
 # Options:
 #   --version VERSION   Specify the version tag (default: latest)
 #   --registry URL      Specify the registry URL (default: none for Docker Hub)
-#   --repository REPO   Specify the repository name (default: jsonstreamfaker)
+#   --backend-repo REPO Specify the backend repository name (default: jsonstreamfaker)
+#   --frontend-repo REPO Specify the frontend repository name (default: jsonstreamfaker-ui)
 #   --username USER     Specify the registry username
 #   --password PASS     Specify the registry password (use environment variable instead for security)
 #   --local             Push to local registry (defaults to localhost:5000)
 #   --port PORT         Specify the port for local registry (default: 5000)
+#   --backend-only      Push only the backend image
+#   --frontend-only     Push only the frontend image
 #   --help              Show this help message
 
 VERSION="latest"
 REGISTRY=""
-REPOSITORY="jsonstreamfaker"
+BACKEND_REPOSITORY="jsonstreamfaker"
+FRONTEND_REPOSITORY="jsonstreamfaker-ui"
 USERNAME=""
 PASSWORD=""
 LOCAL=false
 PORT=5000
+BACKEND_ONLY=false
+FRONTEND_ONLY=false
 
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
@@ -36,8 +42,13 @@ while [[ $# -gt 0 ]]; do
       shift
       shift
       ;;
-    --repository)
-      REPOSITORY="$2"
+    --backend-repo)
+      BACKEND_REPOSITORY="$2"
+      shift
+      shift
+      ;;
+    --frontend-repo)
+      FRONTEND_REPOSITORY="$2"
       shift
       shift
       ;;
@@ -60,18 +71,29 @@ while [[ $# -gt 0 ]]; do
       shift
       shift
       ;;
+    --backend-only)
+      BACKEND_ONLY=true
+      shift
+      ;;
+    --frontend-only)
+      FRONTEND_ONLY=true
+      shift
+      ;;
     --help)
       echo "Usage: ./publish-docker.sh [options]"
       echo ""
       echo "Options:"
-      echo "  --version VERSION   Specify the version tag (default: latest)"
-      echo "  --registry URL      Specify the registry URL (default: none for Docker Hub)"
-      echo "  --repository REPO   Specify the repository name (default: jsonstreamfaker)"
-      echo "  --username USER     Specify the registry username"
-      echo "  --password PASS     Specify the registry password (use environment variable instead for security)"
-      echo "  --local             Push to local registry (defaults to localhost:5000)"
-      echo "  --port PORT         Specify the port for local registry (default: 5000)"
-      echo "  --help              Show this help message"
+      echo "  --version VERSION       Specify the version tag (default: latest)"
+      echo "  --registry URL          Specify the registry URL (default: none for Docker Hub)"
+      echo "  --backend-repo REPO     Specify the backend repository name (default: jsonstreamfaker)"
+      echo "  --frontend-repo REPO    Specify the frontend repository name (default: jsonstreamfaker-ui)"
+      echo "  --username USER         Specify the registry username"
+      echo "  --password PASS         Specify the registry password (use environment variable instead for security)"
+      echo "  --local                 Push to local registry (defaults to localhost:5000)"
+      echo "  --port PORT             Specify the port for local registry (default: 5000)"
+      echo "  --backend-only          Push only the backend image"
+      echo "  --frontend-only         Push only the frontend image"
+      echo "  --help                  Show this help message"
       exit 0
       ;;
     *)
@@ -81,10 +103,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# If not built yet, build the Docker image
-if [[ "$(docker images -q jsonstreamfaker:latest 2> /dev/null)" == "" ]]; then
-  echo "Docker image not found. Building it first..."
+# If not built yet, build the Docker images
+if [[ "$FRONTEND_ONLY" == "false" ]] && [[ "$(docker images -q jsonstreamfaker:latest 2> /dev/null)" == "" ]]; then
+  echo "Backend Docker image not found. Building it first..."
   ./build.sh
+fi
+
+if [[ "$BACKEND_ONLY" == "false" ]] && [[ -d "admin-ui" ]] && [[ "$(docker images -q jsonstreamfaker-ui:latest 2> /dev/null)" == "" ]]; then
+  echo "Frontend Docker image not found. Building it first..."
+  cd admin-ui && docker build -t jsonstreamfaker-ui:latest . && cd ..
 fi
 
 # Handle local registry
@@ -112,16 +139,6 @@ if [ "$LOCAL" = true ]; then
   fi
 fi
 
-# Set the full image name with registry if specified
-if [ -n "$REGISTRY" ]; then
-  TARGET_IMAGE="$REGISTRY/$REPOSITORY:$VERSION"
-else
-  TARGET_IMAGE="$REPOSITORY:$VERSION"
-fi
-
-echo "Tagging image as $TARGET_IMAGE"
-docker tag jsonstreamfaker:latest $TARGET_IMAGE
-
 # Login to registry if username is provided
 if [ -n "$USERNAME" ]; then
   if [ -n "$PASSWORD" ]; then
@@ -136,11 +153,41 @@ if [ -n "$USERNAME" ]; then
   fi
 fi
 
-# Push the image
-echo "Pushing image to $TARGET_IMAGE"
-docker push $TARGET_IMAGE
+# Push the backend image
+if [[ "$FRONTEND_ONLY" == "false" ]]; then
+  # Set the full backend image name with registry if specified
+  if [ -n "$REGISTRY" ]; then
+    BACKEND_TARGET_IMAGE="$REGISTRY/$BACKEND_REPOSITORY:$VERSION"
+  else
+    BACKEND_TARGET_IMAGE="$BACKEND_REPOSITORY:$VERSION"
+  fi
 
-echo "Successfully published image to $TARGET_IMAGE"
+  echo "Tagging backend image as $BACKEND_TARGET_IMAGE"
+  docker tag jsonstreamfaker:latest $BACKEND_TARGET_IMAGE
+
+  echo "Pushing backend image to $BACKEND_TARGET_IMAGE"
+  docker push $BACKEND_TARGET_IMAGE
+  
+  echo "Successfully published backend image to $BACKEND_TARGET_IMAGE"
+fi
+
+# Push the frontend image
+if [[ "$BACKEND_ONLY" == "false" ]] && [[ -d "admin-ui" ]]; then
+  # Set the full frontend image name with registry if specified
+  if [ -n "$REGISTRY" ]; then
+    FRONTEND_TARGET_IMAGE="$REGISTRY/$FRONTEND_REPOSITORY:$VERSION"
+  else
+    FRONTEND_TARGET_IMAGE="$FRONTEND_REPOSITORY:$VERSION"
+  fi
+
+  echo "Tagging frontend image as $FRONTEND_TARGET_IMAGE"
+  docker tag jsonstreamfaker-ui:latest $FRONTEND_TARGET_IMAGE
+
+  echo "Pushing frontend image to $FRONTEND_TARGET_IMAGE"
+  docker push $FRONTEND_TARGET_IMAGE
+  
+  echo "Successfully published frontend image to $FRONTEND_TARGET_IMAGE"
+fi
 
 # If we logged in, log out for security
 if [ -n "$USERNAME" ]; then
@@ -151,4 +198,10 @@ if [ -n "$USERNAME" ]; then
   fi
 fi
 
-echo "Done!"
+if [[ "$FRONTEND_ONLY" == "true" ]]; then
+  echo "Done! Frontend image published."
+elif [[ "$BACKEND_ONLY" == "true" ]]; then
+  echo "Done! Backend image published."
+else
+  echo "Done! Both backend and frontend images published."
+fi

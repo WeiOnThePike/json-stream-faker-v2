@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Schema } from '../types/schema';
 import { SchemaService } from '../services/schema.service';
 import './SchemaList.css';
@@ -11,6 +11,7 @@ const SchemaList: React.FC = () => {
   const [updatedCounts, setUpdatedCounts] = useState<Record<string, boolean>>({});
   const sseSubscriptionRef = useRef<{ close: () => void } | null>(null);
   const previousCountsRef = useRef<Record<string, number>>({});
+  const navigate = useNavigate();
 
   // Load schemas on component mount and subscribe to real-time updates
   useEffect(() => {
@@ -126,7 +127,15 @@ const SchemaList: React.FC = () => {
 
   return (
     <div className="schema-list-container">
-      <h2>Schemas</h2>
+      <div className="header-with-button">
+        <h2>Schemas</h2>
+        <button 
+          onClick={() => navigate('/upload')} 
+          className="upload-btn"
+        >
+          Upload Schema
+        </button>
+      </div>
       
       {error && <div className="error-message">{error}</div>}
       
