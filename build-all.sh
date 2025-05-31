@@ -63,7 +63,9 @@ if command -v docker &> /dev/null; then
     echo "  cd examples && docker-compose up -d"
     echo -e "\nOr run the containers individually:"
     echo "  docker run -p 8085:8085 jsonstreamfaker:latest"
-    echo "  docker run -p 3000:80 jsonstreamfaker-ui:latest"
+    echo "  docker run -p 4000:80 jsonstreamfaker-ui:latest"
+    echo -e "\nOr use the convenience script:"
+    echo "  ./run-containers.sh"
 else
     echo "Docker not found. Skipping Docker image build."
     echo -e "\n✅ Build completed without Docker images."

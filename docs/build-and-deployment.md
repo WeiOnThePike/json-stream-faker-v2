@@ -103,8 +103,11 @@ docker run -p 8085:8085 jsonstreamfaker:latest
 
 Frontend:
 ```bash
-docker run -p 3000:80 jsonstreamfaker-ui:latest
+# Using port 4000 to avoid conflicts with local development server
+docker run -p 4000:80 jsonstreamfaker-ui:latest
 ```
+
+> **Note**: Port 4000 is used for the frontend Docker container to avoid conflicts with the typical React development server port (3000). This allows you to run both the containerized frontend and a local development instance simultaneously.
 
 ## Docker Images
 

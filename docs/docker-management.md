@@ -66,7 +66,16 @@ docker run -p 8085:8085 \
 #### Frontend Container
 
 ```bash
-docker run -p 3000:80 jsonstreamfaker-ui:latest
+# Using port 4000 to avoid conflicts with local React development server
+docker run -p 4000:80 jsonstreamfaker-ui:latest
+```
+
+You can configure the frontend container with environment variables:
+
+```bash
+docker run -p 4000:80 \
+  -e "REACT_APP_API_URL=http://localhost:8085" \
+  jsonstreamfaker-ui:latest
 ```
 
 ### Using Docker Compose
@@ -176,12 +185,12 @@ You can verify that the Docker images work correctly by:
 1. Running the containers individually:
    ```bash
    docker run -p 8085:8085 jsonstreamfaker:latest
-   docker run -p 3000:80 jsonstreamfaker-ui:latest
+   docker run -p 4000:80 jsonstreamfaker-ui:latest
    ```
 
 2. Accessing the application:
    - Backend API: http://localhost:8085/api/schemas
-   - Frontend UI: http://localhost:3000
+   - Frontend UI: http://localhost:4000
 
 ## Best Practices
 
