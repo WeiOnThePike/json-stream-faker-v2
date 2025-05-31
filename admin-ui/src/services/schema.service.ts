@@ -145,8 +145,9 @@ export const SchemaService = {
 
         // Create a new EventSource with a cache buster and keepalive hint
         const timestamp = new Date().getTime();
-        const sseUrl = `http://localhost:8085/api/schemas/stream-updates?_=${timestamp}&keepalive=true`;
-        eventSource = new EventSource(sseUrl);
+        const defaultSseUrl = 'http://localhost:8085/api/schemas/stream-updates';
+        const sseUrl = process.env.REACT_APP_SSE_URL || defaultSseUrl;
+        eventSource = new EventSource(`${sseUrl}?_=${timestamp}&keepalive=true`);
         lastMessageTime = Date.now(); // Reset last message time
         
         // Start monitoring connection health immediately
