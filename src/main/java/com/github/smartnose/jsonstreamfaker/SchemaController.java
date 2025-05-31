@@ -40,8 +40,8 @@ public class SchemaController {
     
     @GetMapping(path = "/stream-updates", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamSchemaUpdates() {
-        // Set a longer timeout to prevent premature disconnection (10 minutes)
-        SseEmitter emitter = new SseEmitter(600000L); // 10 minutes timeout
+        // Set a longer timeout to prevent premature disconnection (10 seconds)
+        SseEmitter emitter = new SseEmitter(10000L); // 10 minutes timeout
         
         // Create a task that emits schema updates periodically
         Runnable sseTask = () -> {
@@ -54,7 +54,7 @@ public class SchemaController {
                     try {
                         // Send a heartbeat comment regularly to keep connection alive
                         long currentTime = System.currentTimeMillis();
-                        boolean sendHeartbeat = (currentTime - lastSuccessTime) > 15000; // 15 seconds
+                        boolean sendHeartbeat = (currentTime - lastSuccessTime) > 1500; // 1.5 seconds
                         
                         if (!initialEventSent) {
                             // For first event, send multiple comments to establish connection reliably
