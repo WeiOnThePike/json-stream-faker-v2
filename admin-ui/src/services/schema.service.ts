@@ -74,16 +74,45 @@ export const SchemaService = {
   
   /**
    * Subscribe to real-time schema updates using Server-Sent Events
+   * Enhanced with better connection management, heartbeat detection, and fallback
    * @param callback Function to call when updates are received
    * @returns Object with a close method to unsubscribe from the event stream
    */
   subscribeToSchemaUpdates: (callback: (schemas: Schema[]) => void) => {
     let reconnectAttempts = 0;
-    const maxReconnectAttempts = 20; // Increased maximum attempts
-    const baseReconnectDelay = 500; // Reduced initial delay for faster recovery
+    const maxReconnectAttempts = 30; // Even more generous maximum attempts
+    const baseReconnectDelay = 1000; // 1 second base reconnect delay
     let eventSource: EventSource | null = null;
     let isManualClose = false;
     let heartbeatTimer: number | null = null;
+    let connectionMonitor: number | null = null; // Additional monitor for connection state
+    let lastMessageTime = Date.now();
+    let isUsingFallback = false;
+    let fallbackInterval: number | null = null;
+    
+    // Function to detect and handle stalled connections
+    const setupConnectionMonitor = () => {
+      if (connectionMonitor) {
+        clearInterval(connectionMonitor);
+      }
+      
+      // Check connection health every 10 seconds
+      connectionMonitor = window.setInterval(() => {
+        const now = Date.now();
+        const timeSinceLastMessage = now - lastMessageTime;
+        
+        // If no message for 45 seconds, connection might be stalled even if browser thinks it's open
+        if (timeSinceLastMessage > 45000) {
+          console.warn(`SSE connection may be stalled - no messages for ${Math.round(timeSinceLastMessage/1000)}s`);
+          
+          // Force reconnection
+          if (eventSource && eventSource.readyState !== EventSource.CLOSED) {
+            console.warn('Forcing SSE reconnection for stalled connection');
+            reconnect();
+          }
+        }
+      }, 10000);
+    };
 
     // Function to create the event source with error handling
     const createEventSource = () => {
@@ -96,21 +125,38 @@ export const SchemaService = {
           eventSource = null;
         }
         
-        // Clear any existing heartbeat timer
+        // Clear any existing timers
         if (heartbeatTimer) {
           clearTimeout(heartbeatTimer);
           heartbeatTimer = null;
         }
-
-        // Create a new EventSource with a cache buster to avoid cached responses
-        const timestamp = new Date().getTime();
-        eventSource = new EventSource(`${API_URL}/stream-updates?_=${timestamp}`);
         
-        // Set up a heartbeat check
+        if (connectionMonitor) {
+          clearInterval(connectionMonitor);
+          connectionMonitor = null;
+        }
+        
+        // Turn off fallback polling if active
+        if (fallbackInterval) {
+          clearInterval(fallbackInterval);
+          fallbackInterval = null;
+          isUsingFallback = false;
+        }
+
+        // Create a new EventSource with a cache buster and keepalive hint
+        const timestamp = new Date().getTime();
+        const sseUrl = `http://localhost:8085/api/schemas/stream-updates?_=${timestamp}&keepalive=true`;
+        eventSource = new EventSource(sseUrl);
+        lastMessageTime = Date.now(); // Reset last message time
+        
+        // Start monitoring connection health immediately
+        setupConnectionMonitor();
+        
+        // Set up a heartbeat check with longer timeout
         heartbeatTimer = window.setTimeout(() => {
-          console.warn('SSE heartbeat timeout after 15s. Reconnecting...');
+          console.warn('SSE heartbeat timeout after 20s. Reconnecting...');
           reconnect();
-        }, 15000);
+        }, 20000); // 20 second initial timeout
         
         // Listen for schema updates
         eventSource.addEventListener('schema-updates', (event) => {
@@ -121,13 +167,14 @@ export const SchemaService = {
             const schemas = JSON.parse(event.data as string) as Schema[];
             // Reset reconnect attempts on successful data
             reconnectAttempts = 0;
+            lastMessageTime = Date.now(); // Update last message timestamp
             callback(schemas);
             
-            // Set up a new heartbeat timer
+            // Set up a new heartbeat timer with more tolerance
             heartbeatTimer = window.setTimeout(() => {
               console.warn('SSE message timeout. Reconnecting...');
               reconnect();
-            }, 15000); // 15 second timeout between messages
+            }, 30000); // 30 second timeout between data messages
           } catch (e) {
             console.error('Error parsing SSE data:', e);
           }

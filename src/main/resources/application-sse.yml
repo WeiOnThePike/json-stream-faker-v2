@@ -1,0 +1,57 @@
+# SSE-optimized Spring Boot configuration
+server:
+  port: 8085
+  # Configure Tomcat for better connection handling
+  tomcat:
+    max-connections: 10000
+    accept-count: 100
+    connection-timeout: 30000
+    max-keep-alive-requests: 1000
+    keep-alive-timeout: 60000  # In milliseconds (1 minute)
+    threads:
+      max: 200
+      min-spare: 20
+  # Increase async timeout for SSE connections
+  servlet:
+    session:
+      timeout: 30m
+
+spring:
+  application:
+    name: json-stream-faker
+  # Configure MVC specifics for SSE
+  mvc:
+    async:
+      request-timeout: 300000  # 5 minutes (in milliseconds)
+
+# Configure core thread pool for async operations
+task:
+  execution:
+    pool:
+      core-size: 50
+      max-size: 100
+      queue-capacity: 500
+      keep-alive: 60s
+
+# Logging configuration
+logging:
+  level:
+    root: INFO
+    com.github.smartnose.jsonstreamfaker: DEBUG
+    org.springframework.web: INFO
+    org.apache.tomcat.util.threads: INFO
+    # Log SSE-related activities at DEBUG level
+    org.springframework.web.servlet.mvc.method.annotation.SseEmitter: DEBUG
+
+# Application-specific properties
+json-stream-faker:
+  kafka:
+    default-bootstrap-servers: localhost:9092
+    auto-create-topics: true
+  defaults:
+    batch-size: 100
+    interval-ms: 1000
+  # SSE specific configuration
+  sse:
+    heartbeat-interval-ms: 5000  # Heartbeat every 5 seconds
+    connection-timeout-ms: 300000  # 5 minute timeout

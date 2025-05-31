@@ -38,10 +38,14 @@ public class SchemaController {
     // Shared executor service for SSE tasks to avoid creating a new thread for each client
     private static final ExecutorService sseExecutor = Executors.newCachedThreadPool();
     
+    /**
+     * Stream schema updates using Server-Sent Events (SSE)
+     * Enhanced implementation with better heartbeat, timeouts and connection handling
+     */
     @GetMapping(path = "/stream-updates", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamSchemaUpdates() {
-        // Set a longer timeout to prevent premature disconnection (10 seconds)
-        SseEmitter emitter = new SseEmitter(10000L); // 10 minutes timeout
+        // Set a longer timeout to prevent premature disconnection (5 minutes)
+        SseEmitter emitter = new SseEmitter(300000L); // 5 minutes timeout
         
         // Create a task that emits schema updates periodically
         Runnable sseTask = () -> {
@@ -49,64 +53,98 @@ public class SchemaController {
                 int updateCount = 0;
                 boolean initialEventSent = false;
                 long lastSuccessTime = System.currentTimeMillis();
+                long lastDataTime = System.currentTimeMillis();
                 
                 while (!Thread.currentThread().isInterrupted()) {
                     try {
-                        // Send a heartbeat comment regularly to keep connection alive
                         long currentTime = System.currentTimeMillis();
-                        boolean sendHeartbeat = (currentTime - lastSuccessTime) > 1500; // 1.5 seconds
+                        boolean sendHeartbeat = (currentTime - lastSuccessTime) > 5000; // 5 seconds between heartbeats
+                        boolean sendData = (currentTime - lastDataTime) > 1000; // 1 second between data updates
                         
                         if (!initialEventSent) {
-                            // For first event, send multiple comments to establish connection reliably
-                            emitter.send(SseEmitter.event().comment("Connection initializing").build());
-                            Thread.sleep(50);
-                            emitter.send(SseEmitter.event().comment("Connection established").build());
-                            initialEventSent = true;
-                            // Small delay to ensure connection is properly established
+                            // For first event, establish connection with proper headers
+                            emitter.send(SseEmitter.event()
+                                .comment("Connection initializing")
+                                .build());
                             Thread.sleep(100);
-                        } else if (sendHeartbeat) {
-                            // Send a periodic heartbeat to keep the connection alive
-                            emitter.send(SseEmitter.event().comment("Heartbeat " + updateCount).build());
+                            
+                            // Send initial data immediately
+                            Collection<SchemaConfig> initialConfigs = schemaManager.getAllSchemaConfigs();
+                            List<SchemaDto> initialDtos = initialConfigs.stream()
+                                    .map(this::convertToSchemaDto)
+                                    .collect(Collectors.toList());
+                            
+                            emitter.send(SseEmitter.event()
+                                    .name("schema-updates")
+                                    .id("init")
+                                    .data(initialDtos)
+                                    .reconnectTime(3000)
+                                    .build());
+                            
+                            emitter.send(SseEmitter.event()
+                                .comment("Connection established")
+                                .build());
+                                
+                            initialEventSent = true;
                             lastSuccessTime = currentTime;
-                            System.out.println("Sent SSE heartbeat #" + updateCount);
-                            Thread.sleep(100); // Brief pause after heartbeat
+                            lastDataTime = currentTime;
+                            
+                            // Log connection establishment
+                            System.out.println("SSE connection established with client");
+                        } else if (sendHeartbeat) {
+                            // Send a periodic heartbeat with timestamp to keep connection alive
+                            String timestamp = String.valueOf(System.currentTimeMillis());
+                            emitter.send(SseEmitter.event()
+                                .comment("heartbeat-" + timestamp)
+                                .build());
+                                
+                            lastSuccessTime = currentTime;
+                            
+                            // Only log occasional heartbeats to avoid console spam
+                            if (updateCount % 12 == 0) { // Log every minute approx (12 * 5sec)
+                                System.out.println("Sent SSE heartbeat ping #" + (updateCount/12));
+                            }
                         }
                         
-                        // Get all schema configs and convert to DTOs
-                        Collection<SchemaConfig> schemaConfigs = schemaManager.getAllSchemaConfigs();
-                        List<SchemaDto> dtos = schemaConfigs.stream()
-                                .map(this::convertToSchemaDto)
-                                .collect(Collectors.toList());
-                        
-                        // Send update to client with a unique ID
-                        emitter.send(SseEmitter.event()
-                                .name("schema-updates")
-                                .id(String.valueOf(updateCount))
-                                .data(dtos)
-                                .reconnectTime(3000) // Suggest reconnect time if connection lost
-                        );
-                        
-                        // Update the last successful send time
-                        lastSuccessTime = System.currentTimeMillis();
-                        
-                        // Log every 5 updates
-                        if (++updateCount % 5 == 0) {
-                            System.out.println("Sent SSE data update #" + updateCount);
+                        // Send actual data updates at a different frequency than heartbeats
+                        if (sendData) {
+                            Collection<SchemaConfig> schemaConfigs = schemaManager.getAllSchemaConfigs();
+                            List<SchemaDto> dtos = schemaConfigs.stream()
+                                    .map(this::convertToSchemaDto)
+                                    .collect(Collectors.toList());
+                            
+                            // Send update to client with a unique ID and timestamp
+                            emitter.send(SseEmitter.event()
+                                    .name("schema-updates")
+                                    .id(String.valueOf(updateCount) + "-" + System.currentTimeMillis())
+                                    .data(dtos)
+                                    .reconnectTime(3000) // Suggest reconnect time if connection lost
+                                    .build());
+                            
+                            lastDataTime = currentTime;
+                            
+                            // Log every 30 updates (approximately 30 seconds)
+                            if (++updateCount % 30 == 0) {
+                                System.out.println("Sent SSE data update #" + updateCount);
+                            }
                         }
                     } catch (Exception e) {
                         // If client is disconnected, stop the loop
-                        if (e instanceof IllegalStateException) {
+                        if (e instanceof IllegalStateException && e.getMessage() != null && 
+                            (e.getMessage().contains("AsyncRequestTimeoutException") || 
+                             e.getMessage().contains("connection"))) {
                             System.out.println("Client disconnected, stopping SSE updates: " + e.getMessage());
                             break;
                         } else {
-                            System.out.println("Error sending SSE event: " + e.getMessage());
-                            // Short pause before next attempt
-                            Thread.sleep(1000);
+                            System.out.println("Error sending SSE event: " + e.getMessage() + 
+                                               " (will retry in 2s)");
+                            // Longer pause before next attempt to avoid rapid retries
+                            Thread.sleep(2000);
                         }
                     }
                     
-                    // Wait before sending next update - shorter interval for more responsive updates
-                    Thread.sleep(300);
+                    // Brief pause between checks - shorter interval for more responsive system
+                    Thread.sleep(200);
                 }
             } catch (InterruptedException e) {
                 // Thread was interrupted, complete the emitter
@@ -114,6 +152,13 @@ public class SchemaController {
             } catch (Exception e) {
                 System.err.println("Unexpected SSE error: " + e.getMessage());
                 emitter.completeWithError(e);
+            } finally {
+                // Ensure we complete the emitter if the thread ends for any reason
+                try {
+                    emitter.complete();
+                } catch (Exception ex) {
+                    // Ignore errors during completion
+                }
             }
         };
         
@@ -127,22 +172,22 @@ public class SchemaController {
         });
         
         emitter.onTimeout(() -> {
-            System.out.println("SSE connection timed out after inactivity");
+            System.out.println("SSE connection timed out after " + (300000L/60000) + " minutes of inactivity");
             future.cancel(true); // Interrupt the thread to stop sending updates
             emitter.complete();
         });
         
         emitter.onError(e -> {
             System.out.println("SSE connection error: " + e.getMessage());
+            // Add debug info
+            e.printStackTrace();
             future.cancel(true); // Interrupt the thread to stop sending updates
-            // Don't call complete with error as it can prevent reconnection
         });
         
         // Send an initial comment to establish the connection immediately
         try {
-            // This helps the browser establish the connection immediately
             emitter.send(SseEmitter.event()
-                .comment("Connection initializing")
+                .comment("Connection initializing - server time: " + System.currentTimeMillis())
                 .build());
         } catch (Exception e) {
             System.err.println("Error sending initial SSE event: " + e.getMessage());
