@@ -28,3 +28,4 @@ replay_pid*
 build
 **/node_modules/
 admin-ui/node_modules/
+.DS_Store
