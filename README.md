@@ -22,6 +22,51 @@ Detailed documentation is available in the `/docs` directory:
 - [Docker Management Guide](docs/docker-management.md) - Detailed information about Docker image management
 - [SSE Connection Stability](docs/sse_connection_stability.md) - Information about Server-Sent Events implementation
 
+## Java SDK
+
+This project includes a Java SDK for programmatic interaction with the JSON Stream Faker service. The SDK provides a type-safe, easy-to-use client library for managing schemas and controlling data generation.
+
+### SDK Features
+- **Type-safe API**: Strongly typed models and responses
+- **Builder patterns**: Easy object construction with fluent APIs
+- **Error handling**: Comprehensive exception handling with HTTP status codes
+- **Schema templates**: Pre-built schema templates for common use cases
+- **Configurable client**: Flexible configuration for different environments
+
+### Quick SDK Usage
+```java
+import com.github.smartnose.jsonstreamfaker.sdk.*;
+import com.github.smartnose.jsonstreamfaker.sdk.model.*;
+
+// Create a client
+JsonStreamFakerClient client = JsonStreamFakerClientFactory.createDefault();
+
+// Create a schema
+CreateSchemaRequest request = CreateSchemaRequest.builder()
+    .schemaName("user-events")
+    .kafkaTopic("users")
+    .schemaContent("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"faker\":\"name.fullName\"}}}")
+    .batchSize(10)
+    .intervalMs(1000)
+    .build();
+
+SchemaDetail schema = client.createSchema(request);
+
+// Start generating data
+client.startSchema(schema.getId());
+```
+
+For complete SDK documentation, see [json-stream-faker-sdk/README.md](json-stream-faker-sdk/README.md).
+
+### Building the SDK
+```bash
+# Build the SDK
+./build-sdk.sh
+
+# Or build with Gradle
+./gradlew :json-stream-faker-sdk:build
+```
+
 ## Running with Docker Compose
 
 The easiest way to run the JSON Stream Faker Service along with Kafka is to use the provided docker-compose file:
