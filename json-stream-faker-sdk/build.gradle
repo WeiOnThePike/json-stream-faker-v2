@@ -53,7 +53,9 @@ javadoc {
 publishing {
     publications {
         maven(MavenPublication) {
-            from components.java                pom {
+            from components.java
+            
+            pom {
                 name = 'JSON Stream Faker SDK'
                 description = 'Java SDK for JSON Stream Faker backend API'
                 url = 'https://github.com/WeiOnThePike/json-stream-faker-v2'
