@@ -1,1 +1,3 @@
 rootProject.name = 'json-stream-faker'
+
+include 'json-stream-faker-sdk'
