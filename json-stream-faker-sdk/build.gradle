@@ -3,7 +3,7 @@ plugins {
     id 'maven-publish'
 }
 
-group 'com.github.smartnose'
+group 'com.github.weionthepike'
 version '1.0.0'
 
 java {
@@ -53,12 +53,10 @@ javadoc {
 publishing {
     publications {
         maven(MavenPublication) {
-            from components.java
-            
-            pom {
+            from components.java                pom {
                 name = 'JSON Stream Faker SDK'
                 description = 'Java SDK for JSON Stream Faker backend API'
-                url = 'https://github.com/smartnose/json-stream-faker-v2'
+                url = 'https://github.com/WeiOnThePike/json-stream-faker-v2'
                 
                 licenses {
                     license {
@@ -69,16 +67,16 @@ publishing {
                 
                 developers {
                     developer {
-                        id = 'smartnose'
-                        name = 'SmartNose'
+                        id = 'WeiOnThePike'
+                        name = 'Wei Liu'
                         email = 'your-email@example.com'
                     }
                 }
                 
                 scm {
-                    connection = 'scm:git:git://github.com/smartnose/json-stream-faker-v2.git'
-                    developerConnection = 'scm:git:ssh://github.com:smartnose/json-stream-faker-v2.git'
-                    url = 'https://github.com/smartnose/json-stream-faker-v2/tree/main'
+                    connection = 'scm:git:git://github.com/WeiOnThePike/json-stream-faker-v2.git'
+                    developerConnection = 'scm:git:ssh://github.com:WeiOnThePike/json-stream-faker-v2.git'
+                    url = 'https://github.com/WeiOnThePike/json-stream-faker-v2/tree/main'
                 }
             }
         }
@@ -87,7 +85,7 @@ publishing {
     repositories {
         maven {
             name = "GitHubPackages"
-            url = uri("https://maven.pkg.github.com/smartnose/json-stream-faker-v2")
+            url = uri("https://maven.pkg.github.com/WeiOnThePike/json-stream-faker-v2")
             credentials {
                 username = project.findProperty("gpr.user") ?: System.getenv("USERNAME")
                 password = project.findProperty("gpr.key") ?: System.getenv("TOKEN")
