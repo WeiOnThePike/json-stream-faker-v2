@@ -1,0 +1,24 @@
+server:
+  port: 0  # Use random available port for tests
+
+spring:
+  application:
+    name: json-stream-faker-test
+
+# Logging configuration for tests
+logging:
+  level:
+    root: WARN
+    com.github.smartnose.jsonstreamfaker: DEBUG
+
+# Application-specific properties for testing
+json-stream-faker:
+  kafka:
+    default-bootstrap-servers: test:9092
+    auto-create-topics: false  # Don't try to create topics in tests
+  defaults:
+    batch-size: 10
+    interval-ms: 100
+
+# Enable test configurations
+spring.test.context.cache.maxSize: 3
