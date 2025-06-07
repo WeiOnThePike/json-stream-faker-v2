@@ -156,7 +156,7 @@ services:
     image: confluentinc/cp-kafka:latest
     # ...configuration...
   
-  backend:
+  streamfaker-backend:
     image: jsonstreamfaker:latest
     # ...configuration...
   

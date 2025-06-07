@@ -31,7 +31,7 @@ services:
     volumes:
       - kafka-data:/var/lib/kafka/data
 
-  backend:
+  streamfaker-backend:
     # Pull from local Docker registry using the port specified in environment variable
     image: localhost:${REGISTRY_PORT:-5000}/jsonstreamfaker:latest
     depends_on:
@@ -46,7 +46,7 @@ services:
       SERVER_PORT: 8085
       # Add JVM options to fix Snappy compression issues with Java 21
       JAVA_OPTS: "--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/jdk.internal.access=ALL-UNNAMED --add-opens=java.base/jdk.internal.misc=ALL-UNNAMED"
-    container_name: jsf-backend
+    container_name: jsf-streamfaker-backend
 
   # JSON Stream Faker Admin UI
   admin-ui:
@@ -54,7 +54,7 @@ services:
     ports:
       - "4000:80"
     depends_on:
-      - backend
+      - streamfaker-backend
     container_name: jsf-admin-ui
     environment:
       # Set environment variables if needed
