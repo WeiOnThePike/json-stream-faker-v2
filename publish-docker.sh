@@ -11,8 +11,8 @@ set -e
 #   --frontend-repo REPO Specify the frontend repository name (default: jsonstreamfaker-ui)
 #   --username USER     Specify the registry username
 #   --password PASS     Specify the registry password (use environment variable instead for security)
-#   --local             Push to local registry (defaults to localhost:5000)
-#   --port PORT         Specify the port for local registry (default: 5000)
+#   --local             Push to local registry (defaults to localhost:5010)
+#   --port PORT         Specify the port for local registry (default: 5010)
 #   --backend-only      Push only the backend image
 #   --frontend-only     Push only the frontend image
 #   --help              Show this help message
@@ -24,7 +24,7 @@ FRONTEND_REPOSITORY="jsonstreamfaker-ui"
 USERNAME=""
 PASSWORD=""
 LOCAL=false
-PORT=5000
+PORT=5010
 BACKEND_ONLY=false
 FRONTEND_ONLY=false
 
@@ -89,8 +89,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --frontend-repo REPO    Specify the frontend repository name (default: jsonstreamfaker-ui)"
       echo "  --username USER         Specify the registry username"
       echo "  --password PASS         Specify the registry password (use environment variable instead for security)"
-      echo "  --local                 Push to local registry (defaults to localhost:5000)"
-      echo "  --port PORT             Specify the port for local registry (default: 5000)"
+      echo "  --local                 Push to local registry (defaults to localhost:5010)"
+      echo "  --port PORT             Specify the port for local registry (default: 5010)"
       echo "  --backend-only          Push only the backend image"
       echo "  --frontend-only         Push only the frontend image"
       echo "  --help                  Show this help message"
@@ -117,25 +117,41 @@ fi
 # Handle local registry
 if [ "$LOCAL" = true ]; then
   REGISTRY="localhost:$PORT"
+  REGISTRY_CONTAINER_NAME="registry-$PORT"
   echo "Publishing to local registry at $REGISTRY"
   
-  # Check if local registry is running, if not start it
-  if ! docker ps | grep -q "registry:2"; then
-    echo "Local registry not running. Starting it..."
+  # Check if local registry is running on the specified port
+  if ! docker ps --filter "name=$REGISTRY_CONTAINER_NAME" --filter "status=running" | grep -q "$REGISTRY_CONTAINER_NAME"; then
+    echo "Local registry not running on port $PORT. Starting it..."
+    
+    # Check if a stopped container with the same name exists and remove it
+    if docker ps -a --filter "name=$REGISTRY_CONTAINER_NAME" | grep -q "$REGISTRY_CONTAINER_NAME"; then
+      echo "Removing existing stopped registry container..."
+      docker rm -f "$REGISTRY_CONTAINER_NAME"
+    fi
+    
     # Check if port is already in use
     if lsof -i ":$PORT" > /dev/null 2>&1; then
       echo "Warning: Port $PORT is already in use."
       echo "You can specify a different port with --port option."
       echo "Attempting to start the registry anyway..."
     fi
-    docker run -d -p $PORT:5000 --name registry registry:2
+    
+    docker run -d -p $PORT:5000 --name "$REGISTRY_CONTAINER_NAME" registry:2
+    
+    # Wait a moment for the registry to start
+    sleep 2
     
     # Check if registry started successfully
-    if ! docker ps | grep -q "registry:2"; then
+    if ! docker ps --filter "name=$REGISTRY_CONTAINER_NAME" --filter "status=running" | grep -q "$REGISTRY_CONTAINER_NAME"; then
       echo "Failed to start local registry. Port $PORT may be in use."
       echo "Try using a different port with the --port option."
       exit 1
     fi
+    
+    echo "Local registry started successfully as container '$REGISTRY_CONTAINER_NAME'"
+  else
+    echo "Local registry is already running on port $PORT"
   fi
 fi
 

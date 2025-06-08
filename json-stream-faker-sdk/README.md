@@ -258,3 +258,35 @@ This project is licensed under the MIT License - see the [LICENSE](../LICENSE) f
 For issues and questions:
 - Open an issue on [GitHub](https://github.com/smartnose/json-stream-faker-v2/issues)
 - Check the [main project documentation](../README.md)
+
+## Contract Testing
+
+The SDK includes comprehensive contract tests to ensure compatibility between the server API and client expectations. These tests help prevent server/client contract mismatches that could cause runtime errors.
+
+### Contract Verification
+
+The SDK automatically validates that:
+
+1. **Request Compatibility**: SDK requests can be processed by the server
+2. **Response Compatibility**: Server responses can be deserialized by the SDK  
+3. **Field Mapping Consistency**: All fields are correctly mapped between DTOs and models
+
+### Recent Contract Fix
+
+**Issue**: The server's `POST /api/schemas` endpoint originally returned a simple Map with "id" and "message" fields, but the SDK expected a full `SchemaDetail` object.
+
+**Fix**: Updated the server to return a proper `SchemaDetailDto` object that matches the SDK's `SchemaDetail` model structure.
+
+**Prevention**: Added contract tests that run during CI/CD to catch such mismatches early.
+
+### Running Contract Tests
+
+Contract tests run automatically during the build process. To run them manually:
+
+```bash
+# Run server-side contract tests
+./gradlew test --tests "*ContractTest*"
+
+# Run SDK-side integration tests
+./gradlew :json-stream-faker-sdk:test --tests "*IntegrationTest*"
+```

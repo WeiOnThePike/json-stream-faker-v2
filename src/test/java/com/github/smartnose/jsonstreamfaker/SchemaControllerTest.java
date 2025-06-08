@@ -127,6 +127,20 @@ public class SchemaControllerTest {
         
         String expectedSchemaId = "test-add-schema-id";
         
+        // Create a mock SchemaConfig that will be returned by getSchemaConfig
+        SchemaConfig mockConfig = mock(SchemaConfig.class);
+        when(mockConfig.getId()).thenReturn(expectedSchemaId);
+        when(mockConfig.getSchemaName()).thenReturn(createDto.getSchemaName());
+        when(mockConfig.getKafkaTopic()).thenReturn(createDto.getKafkaTopic());
+        when(mockConfig.getSchemaContent()).thenReturn(createDto.getSchemaContent());
+        when(mockConfig.getBatchSize()).thenReturn(createDto.getBatchSize());
+        when(mockConfig.getIntervalMs()).thenReturn(createDto.getIntervalMs());
+        when(mockConfig.isActive()).thenReturn(false);
+        when(mockConfig.isPaused()).thenReturn(false);
+        when(mockConfig.getMessageCount()).thenReturn(0L);
+        when(mockConfig.isAddGenerationTimestamp()).thenReturn(false);
+        when(mockConfig.getTimestampFieldName()).thenReturn(null);
+        
         // Setup mock behavior - mock the 7-parameter version that's called by the controller
         doReturn(expectedSchemaId).when(schemaManager).addSchema(
             anyString(), 
@@ -138,17 +152,19 @@ public class SchemaControllerTest {
             any()  // Use any() for the timestampFieldName to be more flexible
         );
         when(schemaManager.startGenerator(expectedSchemaId)).thenReturn(true);
+        when(schemaManager.getSchemaConfig(expectedSchemaId)).thenReturn(mockConfig);
         
         // Call method under test
         ResponseEntity<?> response = schemaController.addSchema(createDto);
         
         // Verify results
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> responseBody = (Map<String, Object>) response.getBody();
+        SchemaDetailDto responseBody = (SchemaDetailDto) response.getBody();
         assertNotNull(responseBody);
-        assertEquals(expectedSchemaId, responseBody.get("id"));
-        assertEquals("Schema added successfully", responseBody.get("message"));
+        assertEquals(expectedSchemaId, responseBody.getId());
+        assertEquals(createDto.getSchemaName(), responseBody.getSchemaName());
+        assertEquals(createDto.getKafkaTopic(), responseBody.getKafkaTopic());
+        assertEquals(createDto.getSchemaContent(), responseBody.getSchemaContent());
     }
 
     @Test

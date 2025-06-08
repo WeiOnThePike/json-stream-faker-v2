@@ -4,8 +4,8 @@ set -e
 # Script to build the project, push to local registry, and start docker-compose
 # Uses build-all.sh for building and publish-docker.sh for pushing to registry
 
-# Default registry port
-PORT=5000
+# Default registry port, we set it to 5010 to avoid conflicts with other 5000 ports
+PORT=5010
 SKIP_BUILD=false
 
 # Parse command line arguments
@@ -25,7 +25,7 @@ while [[ $# -gt 0 ]]; do
       echo "Usage: ./build-and-run-local.sh [options]"
       echo ""
       echo "Options:"
-      echo "  --port PORT         Specify the port for local registry (default: 5000)"
+      echo "  --port PORT         Specify the port for local registry (default: 5010)"
       echo "  --skip-build        Skip the build step if images are already built"
       echo "  --help              Show this help message"
       exit 0
@@ -57,28 +57,7 @@ fi
 
 echo "===== Step 2: Pushing Docker images to local registry ====="
 # Use publish-docker.sh to push both images to local registry
-# First, check if local registry is running, if not start it
-if ! docker ps | grep -q "registry:2"; then
-  echo "Local registry not running. Starting it..."
-  
-  # Check if port is already in use
-  if lsof -i ":$PORT" > /dev/null 2>&1; then
-    echo "Warning: Port $PORT is already in use."
-    echo "You can specify a different port with --port option."
-    echo "Attempting to start the registry anyway..."
-  fi
-  
-  docker run -d -p $PORT:5000 --name registry registry:2
-  
-  # Check if registry started successfully
-  if ! docker ps | grep -q "registry:2"; then
-    echo "Failed to start local registry. Port $PORT may be in use."
-    echo "Try using a different port with the --port option."
-    exit 1
-  fi
-fi
-
-# Use publish-docker.sh to push both images to the local registry
+# The publish-docker.sh script will handle starting the local registry if needed
 echo "Pushing both Docker images to local registry at localhost:$PORT"
 ./publish-docker.sh --local --port $PORT
 

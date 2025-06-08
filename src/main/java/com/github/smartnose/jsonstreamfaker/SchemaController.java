@@ -251,8 +251,16 @@ public class SchemaController {
                 schemaManager.startGenerator(schemaId);
             }
             
-            return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(Map.of("id", schemaId, "message", "Schema added successfully"));
+            // Get the created schema configuration and return it as SchemaDetailDto
+            SchemaConfig config = schemaManager.getSchemaConfig(schemaId);
+            if (config == null) {
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .body(new ApiResponseDto("Error retrieving created schema", false));
+            }
+            
+            SchemaDetailDto schemaDetail = convertToSchemaDetailDto(config);
+            
+            return ResponseEntity.status(HttpStatus.CREATED).body(schemaDetail);
             
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
