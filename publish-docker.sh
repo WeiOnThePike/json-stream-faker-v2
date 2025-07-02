@@ -94,6 +94,9 @@ while [[ $# -gt 0 ]]; do
       echo "  --backend-only          Push only the backend image"
       echo "  --frontend-only         Push only the frontend image"
       echo "  --help                  Show this help message"
+      echo ""
+      echo "NOTE: For Docker Hub, repository names should include your username (e.g., 'username/jsonstreamfaker')"
+      echo "      To use a local registry instead, use the --local flag"
       exit 0
       ;;
     *)
@@ -102,6 +105,43 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+# Validate repository names for Docker Hub (when no registry is specified)
+if [ -z "$REGISTRY" ] && [ "$LOCAL" != true ]; then
+  if [[ "$FRONTEND_ONLY" == "false" ]] && [[ "$BACKEND_REPOSITORY" != *"/"* ]]; then
+    echo "WARNING: Backend repository name '$BACKEND_REPOSITORY' doesn't include a username."
+    echo "For Docker Hub, repository names should be in format 'username/repository-name'"
+    echo "Example: --backend-repo smartnose/jsonstreamfaker"
+    echo ""
+    echo "Alternatives:"
+    echo "  - Use --local to push to a local registry"
+    echo "  - Specify --registry to use a different registry"
+    echo "  - Add your username to the repository name"
+    echo ""
+    read -p "Continue anyway? (y/N): " -n 1 -r
+    echo
+    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+      exit 1
+    fi
+  fi
+  
+  if [[ "$BACKEND_ONLY" == "false" ]] && [[ "$FRONTEND_REPOSITORY" != *"/"* ]]; then
+    echo "WARNING: Frontend repository name '$FRONTEND_REPOSITORY' doesn't include a username."
+    echo "For Docker Hub, repository names should be in format 'username/repository-name'"
+    echo "Example: --frontend-repo smartnose/jsonstreamfaker-ui"
+    echo ""
+    echo "Alternatives:"
+    echo "  - Use --local to push to a local registry"
+    echo "  - Specify --registry to use a different registry"
+    echo "  - Add your username to the repository name"
+    echo ""
+    read -p "Continue anyway? (y/N): " -n 1 -r
+    echo
+    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+      exit 1
+    fi
+  fi
+fi
 
 # If not built yet, build the Docker images
 if [[ "$FRONTEND_ONLY" == "false" ]] && [[ "$(docker images -q jsonstreamfaker:latest 2> /dev/null)" == "" ]]; then
