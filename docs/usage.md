@@ -151,6 +151,16 @@ Output to a file:
 
 The script uses `jq` (if available) to dynamically modify your schema file with the specified parameters before uploading it.
 
+### Schema Validation
+
+Before uploading a schema you can run a fail-fast validation using the provided helper script:
+
+```bash
+./validate-schema.sh --schema examples/person-schema.json
+```
+
+This command sends the schema to the `/api/schemas/validate` endpoint and reports structural errors without registering anything. The `create-stream.sh` script automatically runs this validation step and aborts if the schema payload is invalid.
+
 ### Managing Streams
 
 To stop a running stream:

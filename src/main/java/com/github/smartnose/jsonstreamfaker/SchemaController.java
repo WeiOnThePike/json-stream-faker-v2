@@ -24,11 +24,14 @@ public class SchemaController {
     
     private final SchemaManager schemaManager;
     private final JsonStreamFakerConfig config;
+    private final SchemaValidationService schemaValidationService;
     
     @Autowired
-    public SchemaController(SchemaManager schemaManager, JsonStreamFakerConfig config) {
+    public SchemaController(SchemaManager schemaManager, JsonStreamFakerConfig config,
+                            SchemaValidationService schemaValidationService) {
         this.schemaManager = schemaManager;
         this.config = config;
+        this.schemaValidationService = schemaValidationService;
     }
     
     /**
@@ -196,6 +199,26 @@ public class SchemaController {
         return emitter;
     }
     
+    /**
+     * Validate a schema without registering it
+     */
+    @PostMapping("/validate")
+    public ResponseEntity<SchemaValidationResponse> validateSchema(@RequestBody SchemaValidationRequest request) {
+        if (request.getSchemaContent() == null || request.getSchemaContent().isBlank()) {
+            SchemaValidationResponse response = new SchemaValidationResponse(
+                    false,
+                    List.of("schemaContent is required"),
+                    null
+            );
+            return ResponseEntity.badRequest().body(response);
+        }
+
+        SchemaValidationResult result = schemaValidationService.validate(request.getSchemaContent());
+        Map<String, Object> summary = result.isValid() ? buildSchemaSummary(result.getSchema()) : null;
+        SchemaValidationResponse response = new SchemaValidationResponse(result.isValid(), result.getErrors(), summary);
+        return ResponseEntity.ok(response);
+    }
+
     /**
      * Get all schemas
      */
@@ -403,5 +426,13 @@ public class SchemaController {
             config.isAddGenerationTimestamp(),
             config.getTimestampFieldName()
         );
+    }
+
+    private Map<String, Object> buildSchemaSummary(JsonSchema schema) {
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("rootType", schema.getRootType());
+        summary.put("topLevelFieldCount", schema.getFields() != null ? schema.getFields().size() : 0);
+        summary.put("topLevelFields", schema.getFields() != null ? new ArrayList<>(schema.getFields().keySet()) : List.of());
+        return summary;
     }
 }

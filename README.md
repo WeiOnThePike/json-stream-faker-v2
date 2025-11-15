@@ -118,6 +118,31 @@ Example request body:
 }
 ```
 
+#### Validate a schema payload without registering it
+```
+POST /api/schemas/validate
+```
+
+Example request body:
+```json
+{
+  "schemaContent": "{ ... JSON schema content ... }"
+}
+```
+
+Example success response:
+```json
+{
+  "valid": true,
+  "errors": [],
+  "schemaSummary": {
+    "rootType": "object",
+    "topLevelFieldCount": 5,
+    "topLevelFields": ["id", "email", "ip", "device", "timestamp"]
+  }
+}
+```
+
 #### Delete a schema
 ```
 DELETE /api/schemas/{id}
