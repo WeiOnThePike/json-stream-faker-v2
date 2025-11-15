@@ -143,6 +143,34 @@ Example success response:
 }
 ```
 
+#### Retrieve supported schema metadata
+```
+GET /api/schemas/metadata
+```
+
+Example response snippet:
+```json
+{
+  "types": [
+    {
+      "name": "string",
+      "description": "Text field optionally bound to a semantic faker tag.",
+      "supportedConstraints": ["minLength", "maxLength", "pattern", "enum", "format"],
+      "attributes": {"supportsSemanticTags": true}
+    }
+  ],
+  "semanticTags": [
+    {
+      "tag": "datetime",
+      "appliesTo": "string",
+      "description": "ISO-8601 datetime formatted by optional constraints",
+      "attributes": {"constraints": ["format", "min", "max"]}
+    }
+  ]
+}
+```
+Use this endpoint to programmatically discover admissible field definitions or to seed LLM prompts with authoritative examples.
+
 #### Delete a schema
 ```
 DELETE /api/schemas/{id}

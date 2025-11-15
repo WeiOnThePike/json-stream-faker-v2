@@ -25,13 +25,16 @@ public class SchemaController {
     private final SchemaManager schemaManager;
     private final JsonStreamFakerConfig config;
     private final SchemaValidationService schemaValidationService;
+    private final SchemaMetadataService schemaMetadataService;
     
     @Autowired
     public SchemaController(SchemaManager schemaManager, JsonStreamFakerConfig config,
-                            SchemaValidationService schemaValidationService) {
+                            SchemaValidationService schemaValidationService,
+                            SchemaMetadataService schemaMetadataService) {
         this.schemaManager = schemaManager;
         this.config = config;
         this.schemaValidationService = schemaValidationService;
+        this.schemaMetadataService = schemaMetadataService;
     }
     
     /**
@@ -217,6 +220,14 @@ public class SchemaController {
         Map<String, Object> summary = result.isValid() ? buildSchemaSummary(result.getSchema()) : null;
         SchemaValidationResponse response = new SchemaValidationResponse(result.isValid(), result.getErrors(), summary);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Return metadata describing supported schema features and semantic tags
+     */
+    @GetMapping("/metadata")
+    public ResponseEntity<SchemaMetadataResponse> getMetadata() {
+        return ResponseEntity.ok(schemaMetadataService.getMetadata());
     }
 
     /**

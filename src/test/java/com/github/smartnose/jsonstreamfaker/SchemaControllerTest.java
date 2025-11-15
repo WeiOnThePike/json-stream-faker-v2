@@ -32,6 +32,9 @@ public class SchemaControllerTest {
     @Mock
     private SchemaValidationService schemaValidationService;
 
+    @Mock
+    private SchemaMetadataService schemaMetadataService;
+
     @InjectMocks
     private SchemaController schemaController;
 
@@ -46,6 +49,18 @@ public class SchemaControllerTest {
         when(kafkaConfig.isAutoCreateTopics()).thenReturn(true);
         when(defaultsConfig.getBatchSize()).thenReturn(100);
         when(defaultsConfig.getIntervalMs()).thenReturn(1000);
+    }
+
+    @Test
+    public void testGetMetadata() {
+        SchemaMetadataResponse responseBody = new SchemaMetadataResponse(List.of(), List.of(), Map.of());
+        when(schemaMetadataService.getMetadata()).thenReturn(responseBody);
+
+        ResponseEntity<SchemaMetadataResponse> response = schemaController.getMetadata();
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertSame(responseBody, response.getBody());
+        verify(schemaMetadataService).getMetadata();
     }
 
     @Test
