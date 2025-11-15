@@ -21,6 +21,7 @@ Detailed documentation is available in the `/docs` directory:
 - [Build and Deployment Guide](docs/build-and-deployment.md) - Complete guide to building and deploying the application
 - [Docker Management Guide](docs/docker-management.md) - Detailed information about Docker image management
 - [SSE Connection Stability](docs/sse_connection_stability.md) - Information about Server-Sent Events implementation
+- [MCP Server Guide](docs/mcp-server.md) - Integrate validation/metadata via Model Context Protocol
 
 ## Java SDK
 
