@@ -14,6 +14,9 @@ INTERVAL_MS=1000  # Default interval in milliseconds
 OUTPUT="kafka"  # Default output type (kafka, file, console)
 OUTPUT_PARAM=""  # Parameter for output (topic name for kafka, file path for file)
 
+# Determine script directory for helper reuse
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
   key="$1"
@@ -97,6 +100,18 @@ fi
 if [ ! -f "$SCHEMA_FILE" ]; then
   echo "Error: Schema file '$SCHEMA_FILE' not found"
   exit 1
+fi
+
+# Validate schema before attempting to upload
+VALIDATE_SCRIPT="${SCRIPT_DIR}/validate-schema.sh"
+if [ -f "$VALIDATE_SCRIPT" ]; then
+  echo "Validating schema before upload..."
+  if ! "$VALIDATE_SCRIPT" --schema "$SCHEMA_FILE" --host "$HOST" --port "$PORT" --quiet; then
+    echo "Schema validation failed. Fix the schema before creating the stream."
+    exit 1
+  fi
+else
+  echo "Warning: ${VALIDATE_SCRIPT} not found. Skipping pre-upload validation."
 fi
 
 # Base URL for the service

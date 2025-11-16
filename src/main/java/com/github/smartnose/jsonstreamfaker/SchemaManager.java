@@ -28,10 +28,12 @@ public class SchemaManager {
     private final Properties kafkaProperties;
     private final ExecutorService executorService;
     private final JsonStreamFakerConfig config;
+    private final SchemaValidationService schemaValidationService;
     
     @Autowired
-    public SchemaManager(JsonStreamFakerConfig config) {
+    public SchemaManager(JsonStreamFakerConfig config, SchemaValidationService schemaValidationService) {
         this.config = config;
+        this.schemaValidationService = schemaValidationService;
         
         // Initialize Kafka properties from configuration
         this.kafkaProperties = new Properties();
@@ -109,9 +111,13 @@ public class SchemaManager {
         
         String schemaId = schemaConfig.getId();
         
-        // Parse schema content
-        SchemaParser schemaParser = new SchemaParser(schemaContent);
-        JsonSchema schema = schemaParser.parse();
+        // Validate schema content
+        SchemaValidationResult validationResult = schemaValidationService.validate(schemaContent);
+        if (!validationResult.isValid()) {
+            throw new IllegalArgumentException(String.join("; ", validationResult.getErrors()));
+        }
+
+        JsonSchema schema = validationResult.getSchema();
         
         // Create generator and sink
         FakeDataGenerator generator = new FakeDataGenerator(schema);

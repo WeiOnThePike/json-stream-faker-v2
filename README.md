@@ -21,6 +21,7 @@ Detailed documentation is available in the `/docs` directory:
 - [Build and Deployment Guide](docs/build-and-deployment.md) - Complete guide to building and deploying the application
 - [Docker Management Guide](docs/docker-management.md) - Detailed information about Docker image management
 - [SSE Connection Stability](docs/sse_connection_stability.md) - Information about Server-Sent Events implementation
+- [MCP Server Guide](docs/mcp-server.md) - Integrate validation/metadata via Model Context Protocol
 
 ## Java SDK
 
@@ -117,6 +118,59 @@ Example request body:
   "autoStart": true
 }
 ```
+
+#### Validate a schema payload without registering it
+```
+POST /api/schemas/validate
+```
+
+Example request body:
+```json
+{
+  "schemaContent": "{ ... JSON schema content ... }"
+}
+```
+
+Example success response:
+```json
+{
+  "valid": true,
+  "errors": [],
+  "schemaSummary": {
+    "rootType": "object",
+    "topLevelFieldCount": 5,
+    "topLevelFields": ["id", "email", "ip", "device", "timestamp"]
+  }
+}
+```
+
+#### Retrieve supported schema metadata
+```
+GET /api/schemas/metadata
+```
+
+Example response snippet:
+```json
+{
+  "types": [
+    {
+      "name": "string",
+      "description": "Text field optionally bound to a semantic faker tag.",
+      "supportedConstraints": ["minLength", "maxLength", "pattern", "enum", "format"],
+      "attributes": {"supportsSemanticTags": true}
+    }
+  ],
+  "semanticTags": [
+    {
+      "tag": "datetime",
+      "appliesTo": "string",
+      "description": "ISO-8601 datetime formatted by optional constraints",
+      "attributes": {"constraints": ["format", "min", "max"]}
+    }
+  ]
+}
+```
+Use this endpoint to programmatically discover admissible field definitions or to seed LLM prompts with authoritative examples.
 
 #### Delete a schema
 ```

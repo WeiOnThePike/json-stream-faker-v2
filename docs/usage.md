@@ -151,6 +151,24 @@ Output to a file:
 
 The script uses `jq` (if available) to dynamically modify your schema file with the specified parameters before uploading it.
 
+### Schema Validation
+
+Before uploading a schema you can run a fail-fast validation using the provided helper script:
+
+```bash
+./validate-schema.sh --schema examples/person-schema.json
+```
+
+This command sends the schema to the `/api/schemas/validate` endpoint and reports structural errors without registering anything. The `create-stream.sh` script automatically runs this validation step and aborts if the schema payload is invalid.
+
+To discover supported field types, semantic tags, and generator extensions programmatically, call the metadata endpoint:
+
+```bash
+curl http://localhost:8085/api/schemas/metadata | jq .
+```
+
+The response lists every admissible semantic tag, supported constraints, and the default generator configuration—handy for tooling or LLM prompts.
+
 ### Managing Streams
 
 To stop a running stream:

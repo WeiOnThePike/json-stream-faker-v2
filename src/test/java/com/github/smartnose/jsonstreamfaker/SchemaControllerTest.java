@@ -29,6 +29,12 @@ public class SchemaControllerTest {
     @Mock
     private JsonStreamFakerConfig.Defaults defaultsConfig;
 
+    @Mock
+    private SchemaValidationService schemaValidationService;
+
+    @Mock
+    private SchemaMetadataService schemaMetadataService;
+
     @InjectMocks
     private SchemaController schemaController;
 
@@ -43,6 +49,66 @@ public class SchemaControllerTest {
         when(kafkaConfig.isAutoCreateTopics()).thenReturn(true);
         when(defaultsConfig.getBatchSize()).thenReturn(100);
         when(defaultsConfig.getIntervalMs()).thenReturn(1000);
+    }
+
+    @Test
+    public void testGetMetadata() {
+        SchemaMetadataResponse responseBody = new SchemaMetadataResponse(List.of(), List.of(), Map.of());
+        when(schemaMetadataService.getMetadata()).thenReturn(responseBody);
+
+        ResponseEntity<SchemaMetadataResponse> response = schemaController.getMetadata();
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertSame(responseBody, response.getBody());
+        verify(schemaMetadataService).getMetadata();
+    }
+
+    @Test
+    public void testValidateSchema_Success() {
+        SchemaValidationRequest request = new SchemaValidationRequest();
+        request.setSchemaContent("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}");
+
+        JsonSchema.FieldDefinition field = new JsonSchema.FieldDefinition("string", null, Map.of(), null, null);
+        JsonSchema schema = new JsonSchema("object", Map.of("id", field));
+        when(schemaValidationService.validate(anyString()))
+                .thenReturn(SchemaValidationResult.success(schema));
+
+        ResponseEntity<SchemaValidationResponse> response = schemaController.validateSchema(request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().isValid());
+        assertNotNull(response.getBody().getSchemaSummary());
+        verify(schemaValidationService).validate(request.getSchemaContent());
+    }
+
+    @Test
+    public void testValidateSchema_Invalid() {
+        SchemaValidationRequest request = new SchemaValidationRequest();
+        request.setSchemaContent("invalid json");
+
+        when(schemaValidationService.validate(anyString()))
+                .thenReturn(SchemaValidationResult.failure(List.of("error")));
+
+        ResponseEntity<SchemaValidationResponse> response = schemaController.validateSchema(request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertFalse(response.getBody().isValid());
+        assertEquals(List.of("error"), response.getBody().getErrors());
+    }
+
+    @Test
+    public void testValidateSchema_MissingContent() {
+        SchemaValidationRequest request = new SchemaValidationRequest();
+
+        ResponseEntity<SchemaValidationResponse> response = schemaController.validateSchema(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertFalse(response.getBody().isValid());
+        assertEquals(List.of("schemaContent is required"), response.getBody().getErrors());
+        verifyNoInteractions(schemaValidationService);
     }
 
     @Test
