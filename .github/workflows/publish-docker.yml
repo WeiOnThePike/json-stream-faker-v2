@@ -29,6 +29,18 @@ jobs:
             echo "IMAGE_TAG=${REF#docker-v}" >> $GITHUB_ENV
           fi
 
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build backend jar
+        run: ./gradlew clean bootJar
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
